@@ -165,6 +165,18 @@ implémenter. La visibilité par défaut prévue reste `private`.
 - Booléens : `true`, `false`.
 - Gestion des erreurs : blocs `check` et `error`.
 
+Le prototype intercepte les erreurs d'exécution NOVA dans le bloc `check` et
+exécute le bloc `error` si nécessaire. Le texte de l'erreur est exposé
+temporairement dans `error_message`.
+
+```nova
+check {
+    resultat = <$10> / <$0>
+} error {
+    message = error_message
+}
+```
+
 ## 8. Boucles et listes
 
 Boucles retenues :
