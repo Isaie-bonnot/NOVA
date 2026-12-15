@@ -1,0 +1,12 @@
+nombres = list {
+    <$10>,
+    <$20>,
+    <$30>
+}
+
+nombres {
+    add = <$40>
+}
+
+premier = nombres{0}
+dernier = nombres{3}
