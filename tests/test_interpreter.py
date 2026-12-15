@@ -12,13 +12,13 @@ class InterpreterTests(unittest.TestCase):
         return Runtime().execute(statements)
 
     def test_text_and_number_assignments(self):
-        result = self.run_source("nom = <@NOVA>\\nage = <$14>")
+        result = self.run_source("nom = <@NOVA>\nage = <$14>")
         self.assertEqual(result["nom"], "NOVA")
         self.assertEqual(result["age"], 14)
 
     def test_variable_type_cannot_change(self):
         with self.assertRaises(RuntimeErrorNOVA):
-            self.run_source("score = <$10>\\nscore = <@dix>")
+            self.run_source("score = <$10>\nscore = <@dix>")
 
     def test_empty_source(self):
         self.assertEqual(self.run_source(""), {})
@@ -36,11 +36,11 @@ class InterpreterTests(unittest.TestCase):
         self.assertEqual(result["temperature"], -5)
 
     def test_single_line_comment(self):
-        result = self.run_source("# commentaire #\\nvaleur = <$7>")
+        result = self.run_source("# commentaire #\nvaleur = <$7>")
         self.assertEqual(result["valeur"], 7)
 
     def test_multiline_comment(self):
-        result = self.run_source("#! début\\ncommentaire\\nfin !#\\nvaleur = <$8>")
+        result = self.run_source("#! début\ncommentaire\nfin !#\nvaleur = <$8>")
         self.assertEqual(result["valeur"], 8)
 
     def test_unclosed_multiline_comment(self):
@@ -48,7 +48,7 @@ class InterpreterTests(unittest.TestCase):
             Lexer("#! commentaire ouvert").tokenize()
 
     def test_variable_reference(self):
-        result = self.run_source("prix = <$12>\\ntotal = prix * <$3>")
+        result = self.run_source("prix = <$12>\ntotal = prix * <$3>")
         self.assertEqual(result["total"], 36)
 
     def test_unknown_variable(self):
