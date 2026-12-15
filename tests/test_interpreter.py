@@ -12,12 +12,12 @@ class InterpreterTests(unittest.TestCase):
         return Runtime().execute(statements)
 
     def test_boolean_literals(self):
-        result = self.run_source("actif = true\\narchive = false")
+        result = self.run_source("actif = true\narchive = false")
         self.assertIs(result["actif"], True)
         self.assertIs(result["archive"], False)
 
     def test_boolean_operators(self):
-        result = self.run_source("a = true and not false\\nb = false or true")
+        result = self.run_source("a = true and not false\nb = false or true")
         self.assertIs(result["a"], True)
         self.assertIs(result["b"], True)
 
