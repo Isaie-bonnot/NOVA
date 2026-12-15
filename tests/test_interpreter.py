@@ -240,6 +240,92 @@ sortie = calculer()"""
         result = self.run_source(source)
         self.assertEqual(result["sortie"], 9)
 
+    def test_constant_can_be_read(self):
+        result = self.run_source("const TAUX = <$20>\nprix = TAUX")
+        self.assertEqual(result["prix"], 20)
+
+    def test_constant_cannot_be_modified(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Impossible de modifier la constante"):
+            self.run_source("const TAUX = <$20>\nTAUX = <$25>")
+
+    def test_constant_cannot_be_deleted(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Impossible de supprimer la constante"):
+            self.run_source("const TAUX = <$20>\ndelete TAUX")
+
+    def test_duplicate_constant_is_rejected(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "existe déjà"):
+            self.run_source("const MODE = <@production>\nconst MODE = <@test>")
+
+    def test_global_declaration_allows_function_to_update_global(self):
+        source = """score = <$1>
+fn modifier() returns Nothing {
+    global score
+    score = <$2>
+}
+modifier()"""
+        result = self.run_source(source)
+        self.assertEqual(result["score"], 2)
+
+    def test_function_assignment_stays_local_without_global(self):
+        source = """score = <$1>
+fn modifier() returns Nothing {
+    score = <$2>
+}
+modifier()"""
+        result = self.run_source(source)
+        self.assertEqual(result["score"], 1)
+
+    def test_global_cannot_be_declared_at_top_level(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "que dans une fonction"):
+            self.run_source("global score")
+
+    def test_global_cannot_shadow_parameter(self):
+        source = """fn modifier(score: $) returns Nothing {
+    global score
+}
+modifier(<$1>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "existe déjà localement"):
+            self.run_source(source)
+
+    def test_delete_removes_variable(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Variable inconnue"):
+            self.run_source("score = <$1>\ndelete score\nresultat = score")
+
+    def test_delete_unknown_variable_is_rejected(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Variable inconnue"):
+            self.run_source("delete manquante")
+
+    def test_function_must_declare_global_before_deleting_global(self):
+        source = """score = <$1>
+fn supprimer() returns Nothing {
+    delete score
+}
+supprimer()"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "avec 'global'"):
+            self.run_source(source)
+
+    def test_function_can_delete_declared_global(self):
+        source = """score = <$1>
+fn supprimer() returns Nothing {
+    global score
+    delete score
+}
+supprimer()
+resultat = score"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Variable inconnue"):
+            self.run_source(source)
+
+    def test_function_can_delete_local_variable(self):
+        source = """fn supprimer() returns $ {
+    valeur = <$5>
+    delete valeur
+    valeur = <$8>
+    result valeur
+}
+sortie = supprimer()"""
+        result = self.run_source(source)
+        self.assertEqual(result["sortie"], 8)
+
     def test_boolean_literals(self):
         result = self.run_source("actif = true\narchive = false")
         self.assertIs(result["actif"], True)
