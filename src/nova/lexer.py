@@ -43,6 +43,9 @@ class TokenKind(Enum):
     TYPE = auto()
     CHECK = auto()
     ERROR = auto()
+    IMPORT = auto()
+    EXPORT = auto()
+    DOT = auto()
     LEFT_BRACE = auto()
     RIGHT_BRACE = auto()
     NEWLINE = auto()
@@ -140,6 +143,7 @@ class Lexer:
             "}": TokenKind.RIGHT_BRACE,
             ":": TokenKind.COLON,
             ",": TokenKind.COMMA,
+            ".": TokenKind.DOT,
         }
         index = 0
 
@@ -213,6 +217,8 @@ class Lexer:
                     "type": TokenKind.TYPE,
                     "check": TokenKind.CHECK,
                     "error": TokenKind.ERROR,
+                    "import": TokenKind.IMPORT,
+                    "export": TokenKind.EXPORT,
                 }
                 tokens.append(Token(keywords.get(word, TokenKind.IDENTIFIER), word, line_number, start + 1))
                 continue
