@@ -8,6 +8,10 @@ class TokenKind(Enum):
     EQUALS = auto()
     TEXT = auto()
     NUMBER = auto()
+    TYPE_NUMBER = auto()
+    TYPE_TEXT = auto()
+    COLON = auto()
+    COMMA = auto()
     PLUS = auto()
     MINUS = auto()
     STAR = auto()
@@ -19,10 +23,13 @@ class TokenKind(Enum):
     NOT = auto()
     IF = auto()
     ELSE = auto()
-    LEFT_BRACE = auto()
-    RIGHT_BRACE = auto()
     TIMES = auto()
     WHILE = auto()
+    FN = auto()
+    RETURNS = auto()
+    RESULT = auto()
+    LEFT_BRACE = auto()
+    RIGHT_BRACE = auto()
     NEWLINE = auto()
     EOF = auto()
 
@@ -64,7 +71,6 @@ class Lexer:
     def _remove_comments(
         self, line: str, line_number: int, inside_block_comment: bool
     ) -> tuple[str, bool]:
-        """Replace comments with spaces so token columns remain accurate."""
         characters = list(line)
         index = 0
 
@@ -79,20 +85,14 @@ class Lexer:
                     inside_block_comment = False
                 continue
 
-            # Comment markers inside a typed literal are ordinary text.
             if line[index] == "<":
                 closing_literal = line.find(">", index + 1)
-                if closing_literal == -1:
-                    index = len(line)
-                else:
-                    index = closing_literal + 1
+                index = len(line) if closing_literal == -1 else closing_literal + 1
                 continue
 
             if line.startswith("#!", index):
                 inside_block_comment = True
-                characters[index] = " "
-                if index + 1 < len(line):
-                    characters[index + 1] = " "
+                characters[index:index + 2] = [" ", " "]
                 index += 2
                 continue
 
@@ -114,27 +114,27 @@ class Lexer:
     def _tokenize_line(self, line: str, line_number: int) -> list[Token]:
         tokens: list[Token] = []
         symbols = {
-            "=": TokenKind.EQUALS,
-            "+": TokenKind.PLUS,
-            "-": TokenKind.MINUS,
-            "*": TokenKind.STAR,
-            "/": TokenKind.SLASH,
-            "(": TokenKind.LEFT_PAREN,
-            ")": TokenKind.RIGHT_PAREN,
-            "{": TokenKind.LEFT_BRACE,
-            "}": TokenKind.RIGHT_BRACE,
+            "=": TokenKind.EQUALS, "+": TokenKind.PLUS, "-": TokenKind.MINUS,
+            "*": TokenKind.STAR, "/": TokenKind.SLASH, "(": TokenKind.LEFT_PAREN,
+            ")": TokenKind.RIGHT_PAREN, "{": TokenKind.LEFT_BRACE,
+            "}": TokenKind.RIGHT_BRACE, ":": TokenKind.COLON, ",": TokenKind.COMMA,
         }
         index = 0
 
         while index < len(line):
             character = line[index]
-
             if character.isspace():
                 index += 1
                 continue
 
             if character in symbols:
                 tokens.append(Token(symbols[character], character, line_number, index + 1))
+                index += 1
+                continue
+
+            if character in "$@":
+                kind = TokenKind.TYPE_NUMBER if character == "$" else TokenKind.TYPE_TEXT
+                tokens.append(Token(kind, character, line_number, index + 1))
                 index += 1
                 continue
 
@@ -148,7 +148,13 @@ class Lexer:
                 while index < len(line) and (line[index].isalnum() or line[index] == "_"):
                     index += 1
                 word = line[start:index]
-                keywords = {"and": TokenKind.AND, "or": TokenKind.OR, "not": TokenKind.NOT, "if": TokenKind.IF, "else": TokenKind.ELSE, "times": TokenKind.TIMES, "while": TokenKind.WHILE}
+                keywords = {
+                    "and": TokenKind.AND, "or": TokenKind.OR, "not": TokenKind.NOT,
+                    "if": TokenKind.IF, "else": TokenKind.ELSE,
+                    "times": TokenKind.TIMES, "while": TokenKind.WHILE,
+                    "fn": TokenKind.FN, "returns": TokenKind.RETURNS,
+                    "result": TokenKind.RESULT,
+                }
                 tokens.append(Token(keywords.get(word, TokenKind.IDENTIFIER), word, line_number, start + 1))
                 continue
 
