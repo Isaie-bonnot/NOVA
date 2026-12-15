@@ -156,6 +156,90 @@ dernier = nombres{3}"""
     add = <$1>
 }""")
 
+    def test_loop_iterates_over_a_list(self):
+        source = """nombres = list { <$1>, <$2>, <$3> }
+somme = <$0>
+loop element in nombres {
+    somme = somme + element
+}"""
+        result = self.run_source(source)
+        self.assertEqual(result["somme"], 6)
+        self.assertNotIn("element", result)
+
+    def test_skip_skips_current_iteration(self):
+        source = """nombres = list { <$1>, <$2>, <$3>, <$4> }
+somme = <$0>
+loop element in nombres {
+    if element == <$2> {
+        skip
+    }
+    somme = somme + element
+}"""
+        result = self.run_source(source)
+        self.assertEqual(result["somme"], 8)
+
+    def test_break_exits_current_loop(self):
+        source = """nombres = list { <$1>, <$2>, <$3>, <$4> }
+somme = <$0>
+loop element in nombres {
+    if element == <$3> {
+        break
+    }
+    somme = somme + element
+}"""
+        result = self.run_source(source)
+        self.assertEqual(result["somme"], 3)
+
+    def test_break_works_in_times_loop(self):
+        source = """compteur = <$0>
+times <$8> {
+    compteur = compteur + <$1>
+    if compteur == <$3> {
+        break
+    }
+}"""
+        result = self.run_source(source)
+        self.assertEqual(result["compteur"], 3)
+
+    def test_break_outside_loop_is_rejected(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "break.*boucle"):
+            self.run_source("break")
+
+    def test_skip_outside_loop_is_rejected(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "skip.*boucle"):
+            self.run_source("skip")
+
+    def test_loop_requires_a_list(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "doit être une liste"):
+            self.run_source("""nombre = <$7>
+loop element in nombre {
+    resultat = element
+}""")
+
+    def test_function_has_its_own_loop_control_scope(self):
+        source = """nombres = list { <$1> }
+fn invalide() returns Nothing {
+    break
+}
+loop element in nombres {
+    invalide()
+}"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "break.*boucle"):
+            self.run_source(source)
+
+    def test_loop_inside_function_can_read_global_list(self):
+        source = """nombres = list { <$2>, <$3>, <$4> }
+fn calculer() returns $ {
+    total = <$0>
+    loop element in nombres {
+        total = total + element
+    }
+    result total
+}
+sortie = calculer()"""
+        result = self.run_source(source)
+        self.assertEqual(result["sortie"], 9)
+
     def test_boolean_literals(self):
         result = self.run_source("actif = true\narchive = false")
         self.assertIs(result["actif"], True)
