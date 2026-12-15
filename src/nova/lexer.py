@@ -7,6 +7,7 @@ class TokenKind(Enum):
     IDENTIFIER = auto()
     EQUALS = auto()
     EQUAL_EQUAL = auto()
+    IDENTITY_EQUAL = auto()
     TEXT = auto()
     NUMBER = auto()
     INDEX_NUMBER = auto()
@@ -39,6 +40,7 @@ class TokenKind(Enum):
     CONST = auto()
     GLOBAL = auto()
     DELETE = auto()
+    TYPE = auto()
     LEFT_BRACE = auto()
     RIGHT_BRACE = auto()
     NEWLINE = auto()
@@ -146,6 +148,11 @@ class Lexer:
                 index += 1
                 continue
 
+            if line.startswith("===", index):
+                tokens.append(Token(TokenKind.IDENTITY_EQUAL, "===", line_number, index + 1))
+                index += 3
+                continue
+
             if line.startswith("==", index):
                 tokens.append(Token(TokenKind.EQUAL_EQUAL, "==", line_number, index + 1))
                 index += 2
@@ -201,6 +208,7 @@ class Lexer:
                     "const": TokenKind.CONST,
                     "global": TokenKind.GLOBAL,
                     "delete": TokenKind.DELETE,
+                    "type": TokenKind.TYPE,
                 }
                 tokens.append(Token(keywords.get(word, TokenKind.IDENTIFIER), word, line_number, start + 1))
                 continue

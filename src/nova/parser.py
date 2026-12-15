@@ -30,9 +30,28 @@ class ListLiteral:
 
 
 @dataclass(frozen=True)
+class ObjectLiteral:
+    type_name: str
+    properties: list[tuple[str, "Expression"]]
+
+
+@dataclass(frozen=True)
 class IndexExpression:
     collection: "Expression"
     index: "Expression"
+
+
+@dataclass(frozen=True)
+class PropertyDeclaration:
+    name: str
+    value_type: str
+
+
+@dataclass(frozen=True)
+class TypeDeclaration:
+    name: str
+    properties: list[PropertyDeclaration]
+    line: int
 
 
 @dataclass(frozen=True)
@@ -54,7 +73,7 @@ class BinaryExpression:
     right: "Expression"
 
 
-Expression = BooleanLiteral | NumberLiteral | TextLiteral | VariableReference | ListLiteral | IndexExpression | CallExpression | UnaryExpression | BinaryExpression
+Expression = BooleanLiteral | NumberLiteral | TextLiteral | VariableReference | ListLiteral | ObjectLiteral | IndexExpression | CallExpression | UnaryExpression | BinaryExpression
 
 
 @dataclass(frozen=True)
@@ -156,7 +175,14 @@ class DeleteStatement:
     line: int
 
 
-Statement = Assignment | IfStatement | RepeatStatement | WhileStatement | FunctionDeclaration | ResultStatement | ExpressionStatement | AddElementStatement | ForEachStatement | BreakStatement | SkipStatement | ConstantDeclaration | GlobalDeclaration | DeleteStatement
+@dataclass(frozen=True)
+class ObjectMutationStatement:
+    name: str
+    properties: list[tuple[str, Expression]]
+    line: int
+
+
+Statement = Assignment | IfStatement | RepeatStatement | WhileStatement | FunctionDeclaration | ResultStatement | ExpressionStatement | AddElementStatement | ForEachStatement | BreakStatement | SkipStatement | ConstantDeclaration | GlobalDeclaration | DeleteStatement | TypeDeclaration | ObjectMutationStatement
 
 
 class ParserError(ValueError):
@@ -167,6 +193,8 @@ class Parser:
     def __init__(self, tokens: list[Token]) -> None:
         self.tokens = tokens
         self.position = 0
+        self._allow_object_literals = True
+        self._allow_named_index = True
 
     def parse(self) -> list[Statement]:
         statements = self._parse_statements(TokenKind.EOF)
@@ -198,6 +226,8 @@ class Parser:
                 statements.append(self._parse_global())
             elif kind is TokenKind.DELETE:
                 statements.append(self._parse_delete())
+            elif kind is TokenKind.TYPE:
+                statements.append(self._parse_type_declaration())
             elif kind is TokenKind.FN:
                 statements.append(self._parse_function())
             elif kind is TokenKind.RESULT:
@@ -206,7 +236,10 @@ class Parser:
                 kind is TokenKind.IDENTIFIER
                 and self.tokens[self.position + 1].kind is TokenKind.LEFT_BRACE
             ):
-                statements.append(self._parse_add_elements())
+                if self._is_add_block_ahead():
+                    statements.append(self._parse_add_elements())
+                else:
+                    statements.append(self._parse_object_mutation())
             elif (
                 kind is TokenKind.IDENTIFIER
                 and self.tokens[self.position + 1].kind is TokenKind.LEFT_PAREN
@@ -279,6 +312,12 @@ class Parser:
             return BreakStatement(token.line)
         return SkipStatement(token.line)
 
+    def _is_add_block_ahead(self) -> bool:
+        lookahead = self.position + 2
+        while self.tokens[lookahead].kind is TokenKind.NEWLINE:
+            lookahead += 1
+        return self.tokens[lookahead].kind is TokenKind.ADD
+
     def _parse_add_elements(self) -> AddElementStatement:
         name = self._expect(TokenKind.IDENTIFIER, "Nom de liste attendu.")
         self._expect(TokenKind.LEFT_BRACE, "Accolade ouvrante attendue après le nom de liste.")
@@ -321,6 +360,52 @@ class Parser:
         self._expect(TokenKind.RIGHT_BRACE, "Accolade fermante attendue après les éléments de liste.")
         return ListLiteral(elements)
 
+    def _parse_type_declaration(self) -> TypeDeclaration:
+        keyword = self._expect(TokenKind.TYPE, "Mot-clé 'type' attendu.")
+        name = self._expect(TokenKind.IDENTIFIER, "Nom de type attendu.")
+        self._expect(TokenKind.LEFT_BRACE, "Accolade ouvrante attendue après le nom du type.")
+        self._skip_newlines()
+        properties: list[PropertyDeclaration] = []
+
+        while self._current().kind is not TokenKind.RIGHT_BRACE:
+            property_name = self._expect(TokenKind.IDENTIFIER, "Nom de propriété attendu.")
+            self._expect(TokenKind.COLON, "':' attendu après le nom de propriété.")
+            property_type = self._parse_type(allow_custom=True)
+            if any(item.name == property_name.value for item in properties):
+                raise ParserError(f"Propriété dupliquée : '{property_name.value}'.")
+            properties.append(PropertyDeclaration(property_name.value, property_type))
+            if self._current().kind is TokenKind.NEWLINE:
+                self._skip_newlines()
+            elif self._current().kind is not TokenKind.RIGHT_BRACE:
+                token = self._current()
+                raise ParserError(
+                    f"Fin de ligne attendue à la ligne {token.line}, colonne {token.column}."
+                )
+
+        self._expect(TokenKind.RIGHT_BRACE, "Accolade fermante attendue après les propriétés.")
+        return TypeDeclaration(name.value, properties, keyword.line)
+
+    def _parse_object_mutation(self) -> ObjectMutationStatement:
+        name = self._expect(TokenKind.IDENTIFIER, "Nom d'objet attendu.")
+        self._expect(TokenKind.LEFT_BRACE, "Accolade ouvrante attendue après le nom de l'objet.")
+        self._skip_newlines()
+        properties: list[tuple[str, Expression]] = []
+
+        while self._current().kind is not TokenKind.RIGHT_BRACE:
+            property_name = self._expect(TokenKind.IDENTIFIER, "Nom de propriété attendu.")
+            self._expect(TokenKind.EQUALS, "Signe '=' attendu après le nom de propriété.")
+            properties.append((property_name.value, self._parse_expression()))
+            if self._current().kind is TokenKind.NEWLINE:
+                self._skip_newlines()
+            elif self._current().kind is not TokenKind.RIGHT_BRACE:
+                token = self._current()
+                raise ParserError(
+                    f"Fin de ligne attendue à la ligne {token.line}, colonne {token.column}."
+                )
+
+        self._expect(TokenKind.RIGHT_BRACE, "Accolade fermante attendue après les propriétés.")
+        return ObjectMutationStatement(name.value, properties, name.line)
+
     def _parse_function(self) -> FunctionDeclaration:
         keyword = self._expect(TokenKind.FN, "Mot-clé 'fn' attendu.")
         name = self._expect(TokenKind.IDENTIFIER, "Nom de fonction attendu.")
@@ -331,7 +416,7 @@ class Parser:
             while True:
                 parameter = self._expect(TokenKind.IDENTIFIER, "Nom de paramètre attendu.")
                 self._expect(TokenKind.COLON, "':' attendu après le paramètre.")
-                value_type = self._parse_type()
+                value_type = self._parse_type(allow_custom=True)
                 if any(existing.name == parameter.value for existing in parameters):
                     raise ParserError(f"Paramètre dupliqué : '{parameter.value}'.")
                 parameters.append(Parameter(parameter.value, value_type))
@@ -340,11 +425,13 @@ class Parser:
 
         self._expect(TokenKind.RIGHT_PAREN, "Parenthèse fermante attendue.")
         self._expect(TokenKind.RETURNS, "Mot-clé 'returns' attendu après les paramètres.")
-        return_type = self._parse_type(allow_nothing=True)
+        return_type = self._parse_type(allow_nothing=True, allow_custom=True)
         body = self._parse_block("après la signature de fonction")
         return FunctionDeclaration(name.value, parameters, return_type, body, keyword.line)
 
-    def _parse_type(self, allow_nothing: bool = False) -> str:
+    def _parse_type(
+        self, allow_nothing: bool = False, allow_custom: bool = False
+    ) -> str:
         if self._match(TokenKind.TYPE_NUMBER):
             return "$"
         if self._match(TokenKind.TYPE_TEXT):
@@ -356,6 +443,8 @@ class Parser:
         ):
             self.position += 1
             return "Nothing"
+        if allow_custom and self._current().kind is TokenKind.IDENTIFIER:
+            return self._expect(TokenKind.IDENTIFIER, "Nom de type attendu.").value
         token = self._current()
         raise ParserError(f"Type attendu à la ligne {token.line}, colonne {token.column}.")
 
@@ -373,13 +462,13 @@ class Parser:
 
     def _parse_times(self) -> RepeatStatement:
         keyword = self._expect(TokenKind.TIMES, "Mot-clé 'times' attendu.")
-        count = self._parse_expression()
+        count = self._parse_control_expression()
         body = self._parse_block("après 'times'")
         return RepeatStatement(count, body, keyword.line)
 
     def _parse_while(self) -> WhileStatement:
         keyword = self._expect(TokenKind.WHILE, "Mot-clé 'while' attendu.")
-        condition = self._parse_expression()
+        condition = self._parse_control_expression()
         body = self._parse_block("après 'while'")
         return WhileStatement(condition, body, keyword.line)
 
@@ -392,7 +481,7 @@ class Parser:
 
     def _parse_if(self) -> IfStatement:
         keyword = self._expect(TokenKind.IF, "Mot-clé 'if' attendu.")
-        condition = self._parse_expression()
+        condition = self._parse_control_expression()
         self._expect(TokenKind.LEFT_BRACE, "Accolade ouvrante '{' attendue après la condition.")
         self._skip_newlines()
         then_body = self._parse_statements(TokenKind.RIGHT_BRACE)
@@ -423,6 +512,17 @@ class Parser:
             )
         return Assignment(name.value, expression, name.line)
 
+    def _parse_control_expression(self) -> Expression:
+        previous_object_mode = self._allow_object_literals
+        previous_named_index = self._allow_named_index
+        self._allow_object_literals = False
+        self._allow_named_index = False
+        try:
+            return self._parse_expression()
+        finally:
+            self._allow_object_literals = previous_object_mode
+            self._allow_named_index = previous_named_index
+
     def _parse_expression(self) -> Expression:
         return self._parse_or()
 
@@ -440,8 +540,10 @@ class Parser:
 
     def _parse_equality(self) -> Expression:
         expression = self._parse_addition()
-        while self._match(TokenKind.EQUAL_EQUAL):
-            expression = BinaryExpression(expression, "==", self._parse_addition())
+        while self._current().kind in (TokenKind.EQUAL_EQUAL, TokenKind.IDENTITY_EQUAL):
+            operator = self._current().value
+            self.position += 1
+            expression = BinaryExpression(expression, operator, self._parse_addition())
         return expression
 
     def _parse_addition(self) -> Expression:
@@ -469,6 +571,40 @@ class Parser:
             return UnaryExpression(operator, self._parse_unary())
         return self._parse_primary()
 
+    def _is_object_literal_ahead(self) -> bool:
+        if self._current().kind is not TokenKind.LEFT_BRACE:
+            return False
+        lookahead = self.position + 1
+        while self.tokens[lookahead].kind is TokenKind.NEWLINE:
+            lookahead += 1
+        if self.tokens[lookahead].kind is TokenKind.RIGHT_BRACE:
+            return True
+        return (
+            self.tokens[lookahead].kind is TokenKind.IDENTIFIER
+            and lookahead + 1 < len(self.tokens)
+            and self.tokens[lookahead + 1].kind is TokenKind.EQUALS
+        )
+
+    def _parse_object_literal(self, type_name: str) -> ObjectLiteral:
+        self._expect(TokenKind.LEFT_BRACE, "Accolade ouvrante attendue après le nom du type.")
+        self._skip_newlines()
+        properties: list[tuple[str, Expression]] = []
+
+        while self._current().kind is not TokenKind.RIGHT_BRACE:
+            property_name = self._expect(TokenKind.IDENTIFIER, "Nom de propriété attendu.")
+            self._expect(TokenKind.EQUALS, "Signe '=' attendu après le nom de propriété.")
+            properties.append((property_name.value, self._parse_expression()))
+            if self._current().kind is TokenKind.NEWLINE:
+                self._skip_newlines()
+            elif self._current().kind is not TokenKind.RIGHT_BRACE:
+                token = self._current()
+                raise ParserError(
+                    f"Fin de ligne attendue à la ligne {token.line}, colonne {token.column}."
+                )
+
+        self._expect(TokenKind.RIGHT_BRACE, "Accolade fermante attendue après les propriétés.")
+        return ObjectLiteral(type_name, properties)
+
     def _parse_primary(self) -> Expression:
         token = self._current()
         if token.kind is TokenKind.LIST:
@@ -482,10 +618,17 @@ class Parser:
         if self._match(TokenKind.TEXT):
             return TextLiteral(token.value)
         if self._match(TokenKind.IDENTIFIER):
+            if self._allow_object_literals and self._is_object_literal_ahead():
+                return self._parse_object_literal(token.value)
+            next_index_kind = self.tokens[self.position + 1].kind
             if (
                 self._current().kind is TokenKind.LEFT_BRACE
-                and self.tokens[self.position + 1].kind in (
-                    TokenKind.INDEX_NUMBER, TokenKind.NUMBER, TokenKind.IDENTIFIER
+                and (
+                    next_index_kind in (TokenKind.INDEX_NUMBER, TokenKind.NUMBER)
+                    or (
+                        self._allow_named_index
+                        and next_index_kind is TokenKind.IDENTIFIER
+                    )
                 )
             ):
                 self.position += 1

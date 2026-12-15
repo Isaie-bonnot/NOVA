@@ -101,7 +101,14 @@ la modification ou la suppression d'une variable globale. `delete nom` supprime
 une variable de la portée correspondante ; une fonction doit déclarer `global`
 avant de supprimer une variable globale.
 
-Les objets, les imports, la compilation native et la machine virtuelle restent
+Les types personnalisés utilisent provisoirement `type Nom { propriete: Type }`.
+Les objets sont créés avec `Nom { propriete = valeur }`. Toutes les propriétés
+déclarées sont obligatoires et leurs types sont vérifiés. `get(objet, <@propriete>)`
+lit une propriété ; un bloc `objet { propriete = valeur }` la modifie en respectant
+son type. `==` compare les valeurs des objets et `===` vérifie leur identité.
+L'héritage, les méthodes et les niveaux de visibilité restent à implémenter.
+
+Les imports, la compilation native et la machine virtuelle restent
 à implémenter par étapes.
 
 ## Lancer le prototype

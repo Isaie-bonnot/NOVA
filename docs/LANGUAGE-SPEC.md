@@ -121,27 +121,42 @@ Décisions retenues :
 
 ## 6. Objets et types personnalisés
 
-Les types personnalisés peuvent :
-- déclarer des propriétés typées ;
-- définir des méthodes avec `fn` ;
-- utiliser `extends` pour l'héritage, y compris multiple ;
-- définir des niveaux de visibilité `public`, `private` et `protected`.
+Les types personnalisés utilisent provisoirement cette syntaxe :
 
-La visibilité par défaut est `private`.
+```nova
+type Utilisateur {
+    nom: @
+    age: $
+}
 
-Les propriétés sont obligatoires à la création d'un objet. Elles peuvent ensuite être modifiées en respectant leur type.
+utilisateur = Utilisateur {
+    nom = <@Isaie>
+    age = <$15>
+}
 
-Un constructeur personnalisé peut être défini ; en son absence, une initialisation automatique est prévue.
+nom = get(utilisateur, <@nom>)
+
+utilisateur {
+    age = <$16>
+}
+```
+
+Toutes les propriétés déclarées sont obligatoires à la création. Les valeurs
+sont vérifiées selon leur type. Les types personnalisés peuvent également être
+utilisés comme types de propriétés et dans les signatures de fonctions.
 
 Accès et modification :
-- lecture d'une propriété avec `get(objet, propriete)` ;
+- lecture d'une propriété avec `get(objet, <@propriete>)` ;
 - modification avec un bloc portant le nom de l'objet.
 
 Comparaison :
 - `==` compare les valeurs ;
 - `===` compare l'identité des objets.
 
-La résolution des conflits de propriétés en cas d'héritage multiple reste à définir.
+Le prototype prend en charge les propriétés typées, les objets imbriqués et
+l'accès/mutation des propriétés. Les méthodes, `extends`, l'héritage multiple,
+les niveaux de visibilité et les constructeurs personnalisés restent à
+implémenter. La visibilité par défaut prévue reste `private`.
 
 ## 7. Conditions et erreurs
 

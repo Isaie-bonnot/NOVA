@@ -326,6 +326,171 @@ sortie = supprimer()"""
         result = self.run_source(source)
         self.assertEqual(result["sortie"], 8)
 
+    def test_custom_object_creation_and_get(self):
+        source = """type Utilisateur {
+    nom: @
+    age: $
+}
+utilisateur = Utilisateur {
+    nom = <@Isaie>
+    age = <$15>
+}
+nom = get(utilisateur, <@nom>)
+age = get(utilisateur, <@age>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["nom"], "Isaie")
+        self.assertEqual(result["age"], 15)
+
+    def test_object_property_can_be_modified(self):
+        source = """type Utilisateur {
+    nom: @
+    age: $
+}
+utilisateur = Utilisateur {
+    nom = <@Isaie>
+    age = <$15>
+}
+utilisateur {
+    age = <$16>
+}
+age = get(utilisateur, <@age>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["age"], 16)
+
+    def test_object_creation_requires_all_properties(self):
+        source = """type Utilisateur {
+    nom: @
+    age: $
+}
+utilisateur = Utilisateur {
+    nom = <@Isaie>
+}"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "manquante"):
+            self.run_source(source)
+
+    def test_object_creation_rejects_unknown_property(self):
+        source = """type Utilisateur {
+    nom: @
+}
+utilisateur = Utilisateur {
+    nom = <@Isaie>
+    taille = <$170>
+}"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Propriété inconnue"):
+            self.run_source(source)
+
+    def test_object_property_type_is_checked(self):
+        source = """type Utilisateur {
+    age: $
+}
+utilisateur = Utilisateur {
+    age = <@quinze>
+}"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Type incorrect"):
+            self.run_source(source)
+
+    def test_object_mutation_checks_property_type(self):
+        source = """type Utilisateur {
+    age: $
+}
+utilisateur = Utilisateur {
+    age = <$15>
+}
+utilisateur {
+    age = <@quinze>
+}"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Type incorrect"):
+            self.run_source(source)
+
+    def test_get_rejects_unknown_property(self):
+        source = """type Utilisateur {
+    nom: @
+}
+utilisateur = Utilisateur {
+    nom = <@Isaie>
+}
+inconnu = get(utilisateur, <@age>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Propriété inconnue"):
+            self.run_source(source)
+
+    def test_get_requires_text_property_name(self):
+        source = """type Utilisateur {
+    nom: @
+}
+utilisateur = Utilisateur {
+    nom = <@Isaie>
+}
+inconnu = get(utilisateur, <$1>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "doit être du texte"):
+            self.run_source(source)
+
+    def test_nested_custom_object_types(self):
+        source = """type Adresse {
+    rue: @
+}
+type Utilisateur {
+    adresse: Adresse
+}
+utilisateur = Utilisateur {
+    adresse = Adresse {
+        rue = <@Rue Nova>
+    }
+}
+rue = get(get(utilisateur, <@adresse>), <@rue>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["rue"], "Rue Nova")
+
+    def test_custom_object_types_work_in_function_signatures(self):
+        source = """type Utilisateur {
+    nom: @
+}
+fn obtenir_nom(personne: Utilisateur) returns @ {
+    result get(personne, <@nom>)
+}
+utilisateur = Utilisateur {
+    nom = <@Isaie>
+}
+nom = obtenir_nom(utilisateur)"""
+        result = self.run_source(source)
+        self.assertEqual(result["nom"], "Isaie")
+
+    def test_value_equality_and_object_identity(self):
+        source = """type Utilisateur {
+    nom: @
+}
+premier = Utilisateur {
+    nom = <@Isaie>
+}
+meme_reference = premier
+copie = Utilisateur {
+    nom = <@Isaie>
+}
+valeurs_egales = premier == copie
+identite_meme = premier === meme_reference
+identite_differente = premier === copie"""
+        result = self.run_source(source)
+        self.assertIs(result["valeurs_egales"], True)
+        self.assertIs(result["identite_meme"], True)
+        self.assertIs(result["identite_differente"], False)
+
+    def test_identity_operator_rejects_non_objects(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "attend deux objets"):
+            self.run_source("egal = <$1> === <$1>")
+
+    def test_unknown_custom_type_is_rejected(self):
+        source = """type Utilisateur {
+    adresse: Adresse
+}"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Type inconnu"):
+            self.run_source(source)
+
+    def test_object_mutation_requires_object_value(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "n'est pas un objet"):
+            self.run_source("""valeur = <$1>
+valeur {
+    nom = <@test>
+}""")
+
     def test_boolean_literals(self):
         result = self.run_source("actif = true\narchive = false")
         self.assertIs(result["actif"], True)
