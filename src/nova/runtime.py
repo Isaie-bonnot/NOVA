@@ -193,9 +193,8 @@ class Runtime:
                     raise RuntimeErrorNOVA("L'opérateur 'or' attend deux booléens.")
                 return right
             if expression.operator == "==":
-                return type(left) is type(self._evaluate(expression.right)) and (
-                    left == self._evaluate(expression.right)
-                )
+                right = self._evaluate(expression.right)
+                return type(left) is type(right) and left == right
 
             right = self._evaluate(expression.right)
             if (
