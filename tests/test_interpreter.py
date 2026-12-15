@@ -20,6 +20,25 @@ total = additionner(<$4>, <$6>)"""
         result = self.run_source(source)
         self.assertEqual(result["total"], 10)
 
+    def test_function_local_assignment_does_not_change_global(self):
+        source = """valeur = <$10>
+fn modifier() returns $ {
+    valeur = <$99>
+    result valeur
+}
+sortie = modifier()"""
+        result = self.run_source(source)
+        self.assertEqual(result["valeur"], 10)
+        self.assertEqual(result["sortie"], 99)
+
+    def test_nothing_function_cannot_be_assigned(self):
+        source = """fn initialiser() returns Nothing {
+    valeur = <$8>
+}
+sortie = initialiser()"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "ne peut pas être utilisée comme valeur"):
+            self.run_source(source)
+
     def test_function_parameters_are_locally_scoped(self):
         source = """valeur = <$100>
 fn doubler(valeur: $) returns $ {
