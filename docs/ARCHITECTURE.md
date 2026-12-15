@@ -89,6 +89,12 @@ autorise provisoirement les listes hétérogènes, car la syntaxe des types de l
 n'est pas encore définie. Les index doivent être des entiers positifs ou nuls et
 rester dans les limites de la liste.
 
+Les boucles de parcours utilisent `loop element in nombres { ... }` pour
+visiter chaque élément d'une liste. `break` quitte la boucle courante et
+`skip` passe à l'itération suivante. Ces instructions fonctionnent également
+dans les boucles `times` et `while`. Les boucles de parcours ont une limite de
+100 000 itérations dans ce prototype.
+
 Les objets, les imports, la compilation native et la machine virtuelle restent
 à implémenter par étapes.
 
