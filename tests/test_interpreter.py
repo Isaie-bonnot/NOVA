@@ -11,6 +11,20 @@ class InterpreterTests(unittest.TestCase):
         statements = Parser(tokens).parse()
         return Runtime().execute(statements)
 
+    def test_boolean_literals(self):
+        result = self.run_source("actif = true\\narchive = false")
+        self.assertIs(result["actif"], True)
+        self.assertIs(result["archive"], False)
+
+    def test_boolean_operators(self):
+        result = self.run_source("a = true and not false\\nb = false or true")
+        self.assertIs(result["a"], True)
+        self.assertIs(result["b"], True)
+
+    def test_boolean_operator_rejects_numbers(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "booléens"):
+            self.run_source("resultat = true and <$1>")
+
     def test_text_and_number_assignments(self):
         result = self.run_source("nom = <@NOVA>\nage = <$14>")
         self.assertEqual(result["nom"], "NOVA")
