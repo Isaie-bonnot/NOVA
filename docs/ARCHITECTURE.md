@@ -58,9 +58,14 @@ soustraction. Les parenthèses permettent de modifier cet ordre. Les variables
 conservent leur type après leur création. Les opérations arithmétiques sont
 réservées aux nombres.
 
-Les fonctions, conditions, boucles, objets, imports, compilation native et
-machine virtuelle ne sont pas encore implémentés. Ils seront ajoutés par étapes,
-après validation de leur grammaire.
+Les booléens `true` et `false` sont pris en charge, ainsi que les opérateurs
+logiques `not`, `and` et `or` (avec `not` prioritaire sur `and`, puis `or`).
+Les opérateurs logiques exigent des booléens ; les booléens ne sont pas acceptés
+comme nombres dans les opérations arithmétiques.
+
+Les conditions `if/else`, les boucles, les fonctions, les objets, les imports,
+la compilation native et la machine virtuelle ne sont pas encore implémentés.
+Ils seront ajoutés par étapes, après validation de leur grammaire.
 
 ## Lancer le prototype
 
