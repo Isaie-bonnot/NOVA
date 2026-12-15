@@ -167,7 +167,47 @@ La syntaxe définitive des types de listes et les règles d'indexation restent �
 - système de paquets et de dépendances ;
 - cibles et ABI de compilation ;
 - syntaxe exacte de `async` / `await` et des threads ;
-- système de tests ;
-- syntaxe de débogage et de métadonnées.
+- syntaxe concrète du système de tests, du débogueur et des métadonnées.
 
 Les exemples de ce document sont des exemples de conception, pas encore une grammaire validée par un compilateur.
+
+## 11. Décisions sur l'écosystème (questions 71 à 90)
+
+Les points suivants sont des objectifs fonctionnels validés. Ils ne signifient pas que toutes les API, syntaxes ou implémentations sont déjà définies.
+
+### Qualité, documentation et dépendances
+- Suite de tests complète : tests unitaires, tests d'intégration, exécution automatisée et mesure de couverture.
+- Documentation intégrée au code et génération automatique de documentation.
+- Formats d'export prévus : TXT en priorité, ainsi que HTML, PDF et autres formats à préciser.
+- Bibliothèques officielles et externes autorisées, avec contrôles de sécurité et de compatibilité.
+
+### Interfaces, données et réseau
+- Système GUI intégré, avec création d'interfaces et adaptation aux plateformes ciblées ; bibliothèques externes également utilisables.
+- Accès intégré aux bases de données, avec prise en charge envisagée de SQLite, PostgreSQL, MySQL et d'autres moteurs ; gestion des connexions, requêtes et accès sécurisés.
+- Fonctionnalités réseau : HTTP/HTTPS, WebSocket, TCP/UDP, création et consommation d'API, gestion sécurisée des connexions.
+
+### Système et outils
+- Gestion des fichiers et dossiers, formats courants (JSON, XML, CSV…), compression, métadonnées et permissions.
+- Outils CLI pour créer des commandes, traiter arguments et options, interagir avec l'utilisateur et personnaliser les sorties.
+- Gestion des processus, tâches en arrière-plan, communication interprocessus, événements et ressources.
+- API de dates, heures, durées, fuseaux horaires, calendriers, minuteries, planification et synchronisation.
+
+### Visualisation et internationalisation
+- Graphiques et visualisations 2D/3D, animations et intégration possible de bibliothèques externes.
+- Internationalisation fondée sur Unicode, traductions dynamiques, formats régionaux et adaptation à la langue du système.
+
+### Sécurité et performances
+- Sécurité avancée : permissions, contrôle des accès, sandbox, gestion des secrets, analyse de sécurité et protections configurables.
+- Performances : compilateur optimisant, profilage, détection des ralentissements, optimisation parallèle et réglages manuels.
+
+### Maintenance, extensions et interopérabilité
+- Mises à jour automatiques ou manuelles, versions, compatibilité, retour à une version précédente (rollback) et canal bêta.
+- Système de plugins : création, installation, suppression, mise à jour, permissions et partage, avec compatibilité multiplateforme visée.
+- Interopérabilité avec d'autres langages, notamment C, C++ et Python, appels entre langages, bibliothèques natives et projets multilangages.
+
+### Distribution et environnement de développement
+- Outils de compilation, packaging, installation, configuration et déploiement multiplateforme.
+- **NovaCode** : IDE officiel inspiré de VS Code, avec éditeur NOVA, coloration syntaxique, autocomplétion, débogueur, terminal intégré, gestion de projets et extensions.
+- Écosystème global : langage, compilateur/interpréteur, NovaCode, gestionnaire de paquets, bibliothèques officielles, documentation et outils de développement.
+
+Ces objectifs devront être découpés en versions réalistes. La première version du langage ne cherchera pas à livrer simultanément toutes les fonctionnalités avancées.
