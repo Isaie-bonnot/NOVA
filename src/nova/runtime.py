@@ -146,7 +146,7 @@ class Runtime:
                             None,
                         )
                         constant_names = (
-                            self._scope_constants[self._scopes.index(target)]
+                            self._constant_names_for_scope(target)
                             if target is not None else set()
                         )
                         if target is None:
@@ -180,6 +180,10 @@ class Runtime:
                 if not isinstance(collection, list):
                     raise RuntimeErrorNOVA("La collection de 'loop' doit être une liste.")
                 target = self._scopes[-1] if self._scopes else self.variables
+                if statement.variable in self._constant_names_for_scope(target):
+                    raise RuntimeErrorNOVA(
+                        f"Impossible d'utiliser la constante '{statement.variable}' comme variable de boucle."
+                    )
                 existed = statement.variable in target
                 previous = target.get(statement.variable)
                 self._loop_depth += 1
@@ -284,10 +288,7 @@ class Runtime:
                     target = self._scopes[-1]
                 elif target is None:
                     target = self.variables
-                constant_names = (
-                    self._constants if target is self.variables
-                    else self._scope_constants[self._scopes.index(target)]
-                )
+                constant_names = self._constant_names_for_scope(target)
 
             if statement.name in target:
                 if statement.name in constant_names:
@@ -299,6 +300,14 @@ class Runtime:
                         f"(ligne {statement.line})."
                     )
             target[statement.name] = value
+
+    def _constant_names_for_scope(self, target: dict[str, Value]) -> set[str]:
+        if target is self.variables:
+            return self._constants
+        for scope, constant_names in zip(self._scopes, self._scope_constants):
+            if scope is target:
+                return constant_names
+        return set()
 
     def _find_scope(self, name: str) -> dict[str, Value] | None:
         if self._scopes and name in self._global_declarations[-1]:
