@@ -17,6 +17,10 @@ class TokenKind(Enum):
     AND = auto()
     OR = auto()
     NOT = auto()
+    IF = auto()
+    ELSE = auto()
+    LEFT_BRACE = auto()
+    RIGHT_BRACE = auto()
     NEWLINE = auto()
     EOF = auto()
 
@@ -115,6 +119,8 @@ class Lexer:
             "/": TokenKind.SLASH,
             "(": TokenKind.LEFT_PAREN,
             ")": TokenKind.RIGHT_PAREN,
+            "{": TokenKind.LEFT_BRACE,
+            "}": TokenKind.RIGHT_BRACE,
         }
         index = 0
 
@@ -140,7 +146,7 @@ class Lexer:
                 while index < len(line) and (line[index].isalnum() or line[index] == "_"):
                     index += 1
                 word = line[start:index]
-                keywords = {"and": TokenKind.AND, "or": TokenKind.OR, "not": TokenKind.NOT}
+                keywords = {"and": TokenKind.AND, "or": TokenKind.OR, "not": TokenKind.NOT, "if": TokenKind.IF, "else": TokenKind.ELSE}
                 tokens.append(Token(keywords.get(word, TokenKind.IDENTIFIER), word, line_number, start + 1))
                 continue
 
