@@ -3,6 +3,7 @@ from dataclasses import dataclass
 
 from .parser import (
     AddElementStatement,
+    CheckStatement,
     ObjectLiteral,
     ObjectMutationStatement,
     TypeDeclaration,
@@ -117,6 +118,23 @@ class Runtime:
 
             if isinstance(statement, ExpressionStatement):
                 self._evaluate(statement.expression)
+                continue
+
+            if isinstance(statement, CheckStatement):
+                try:
+                    self._execute_statements(statement.check_body)
+                except RuntimeErrorNOVA as error:
+                    target = self._scopes[-1] if self._scopes else self.variables
+                    existed = "error_message" in target
+                    previous = target.get("error_message")
+                    target["error_message"] = str(error)
+                    try:
+                        self._execute_statements(statement.error_body)
+                    finally:
+                        if existed:
+                            target["error_message"] = previous
+                        else:
+                            target.pop("error_message", None)
                 continue
 
             if isinstance(statement, ObjectMutationStatement):
