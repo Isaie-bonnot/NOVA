@@ -36,6 +36,9 @@ class TokenKind(Enum):
     IN = auto()
     BREAK = auto()
     SKIP = auto()
+    CONST = auto()
+    GLOBAL = auto()
+    DELETE = auto()
     LEFT_BRACE = auto()
     RIGHT_BRACE = auto()
     NEWLINE = auto()
@@ -195,6 +198,9 @@ class Lexer:
                     "in": TokenKind.IN,
                     "break": TokenKind.BREAK,
                     "skip": TokenKind.SKIP,
+                    "const": TokenKind.CONST,
+                    "global": TokenKind.GLOBAL,
+                    "delete": TokenKind.DELETE,
                 }
                 tokens.append(Token(keywords.get(word, TokenKind.IDENTIFIER), word, line_number, start + 1))
                 continue
