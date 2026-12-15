@@ -4,13 +4,15 @@ Cette feuille de route est progressive. Les étapes peuvent évoluer lorsque la 
 
 ## Phase 1 — Spécification
 
-- [x] Recueillir les premières décisions de conception.
-- [ ] Compléter les questions de conception restantes.
+- [x] Recueillir les décisions de conception (questions 1 à 90).
+- [x] Définir les objectifs généraux de l'écosystème.
+- [ ] Consolider les décisions dans une spécification cohérente.
 - [ ] Définir une grammaire formelle.
 - [ ] Écrire des exemples de référence.
 - [ ] Définir les comportements attendus par des tests de conformité.
+- [ ] Séparer les fonctionnalités du langage de celles des outils associés (notamment NovaCode).
 
-## Phase 2 — Compilateur bootstrap
+## Phase 2 — Architecture et compilateur bootstrap
 
 Construire une première implémentation dans un langage hôte adapté. Le choix du langage et la cible initiale doivent être confirmés avant de figer l'architecture.
 
@@ -32,11 +34,24 @@ Composants envisagés :
 
 - Gestionnaire de paquets.
 - Documentation et outils développeur.
+- Développement progressif de NovaCode.
 - Cibles multiplateformes.
+- GUI, accès aux bases de données et fonctionnalités réseau selon les priorités retenues.
 - Tests automatisés et mesure de couverture.
 
-## Phase 5 — Auto-hébergement
+## Phase 5 — Distribution et extensions
+
+- Packaging et déploiement.
+- Système de plugins.
+- Interopérabilité avec les autres langages.
+- Mises à jour et gestion des versions.
+
+## Phase 6 — Auto-hébergement
 
 Réécrire progressivement le compilateur en NOVA, puis compiler cette version avec le compilateur bootstrap. Comparer les résultats et conserver une chaîne de compilation reproductible.
 
 L'auto-hébergement est un objectif à long terme : il dépend d'abord d'un langage suffisamment complet et stable.
+
+## Principe de réalisation
+
+Les questions de conception ont défini une vision ambitieuse de l'écosystème. Le développement devra être progressif : commencer par un noyau de langage petit mais cohérent, puis ajouter les fonctionnalités et outils par étapes testables.
