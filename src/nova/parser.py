@@ -96,7 +96,7 @@ class IfStatement:
     line: int
 
 
-Statement = Assignment | IfStatement | RepeatStatement | WhileStatement | FunctionDeclaration | ResultStatement
+@dataclass(frozen=True)\nclass ExpressionStatement:\n    expression: Expression\n\n\nStatement = Assignment | IfStatement | RepeatStatement | WhileStatement | FunctionDeclaration | ResultStatement | ExpressionStatement
 
 
 class ParserError(ValueError):
