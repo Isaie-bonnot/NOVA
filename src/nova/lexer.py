@@ -9,6 +9,7 @@ class TokenKind(Enum):
     EQUAL_EQUAL = auto()
     TEXT = auto()
     NUMBER = auto()
+    INDEX_NUMBER = auto()
     TYPE_NUMBER = auto()
     TYPE_TEXT = auto()
     COLON = auto()
@@ -141,6 +142,15 @@ class Lexer:
             if line.startswith("==", index):
                 tokens.append(Token(TokenKind.EQUAL_EQUAL, "==", line_number, index + 1))
                 index += 2
+                continue
+
+            if character.isdigit():
+                start = index
+                while index < len(line) and line[index].isdigit():
+                    index += 1
+                tokens.append(
+                    Token(TokenKind.INDEX_NUMBER, line[start:index], line_number, start + 1)
+                )
                 continue
 
             if character in symbols:
