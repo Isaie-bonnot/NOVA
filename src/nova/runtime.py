@@ -1,6 +1,7 @@
 """Execution environment for the NOVA bootstrap prototype."""
 from .parser import (
     Assignment,
+    BooleanLiteral,
     BinaryExpression,
     Expression,
     NumberLiteral,
@@ -14,7 +15,7 @@ class RuntimeErrorNOVA(ValueError):
     """Raised when a NOVA instruction cannot be executed."""
 
 
-Value = str | int | float
+Value = str | int | float | bool
 
 
 class Runtime:
@@ -38,6 +39,9 @@ class Runtime:
         return self.variables
 
     def _evaluate(self, expression: Expression) -> Value:
+        if isinstance(expression, BooleanLiteral):
+            return expression.value
+
         if isinstance(expression, NumberLiteral):
             return expression.value
 
@@ -53,7 +57,11 @@ class Runtime:
 
         if isinstance(expression, UnaryExpression):
             value = self._evaluate(expression.operand)
-            if not isinstance(value, (int, float)):
+            if expression.operator == "not":
+                if not isinstance(value, bool):
+                    raise RuntimeErrorNOVA("L'opérateur 'not' attend une valeur booléenne.")
+                return not value
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
                 raise RuntimeErrorNOVA("Les opérateurs + et - attendent un nombre.")
             return value if expression.operator == "+" else -value
 
@@ -61,7 +69,12 @@ class Runtime:
             left = self._evaluate(expression.left)
             right = self._evaluate(expression.right)
 
-            if not isinstance(left, (int, float)) or not isinstance(right, (int, float)):
+            if expression.operator in ("and", "or"):
+                if not isinstance(left, bool) or not isinstance(right, bool):
+                    raise RuntimeErrorNOVA(f"L'opérateur '{expression.operator}' attend deux booléens.")
+                return left and right if expression.operator == "and" else left or right
+
+            if isinstance(left, bool) or isinstance(right, bool) or not isinstance(left, (int, float)) or not isinstance(right, (int, float)):
                 raise RuntimeErrorNOVA(
                     f"L'opérateur '{expression.operator}' attend deux nombres."
                 )
