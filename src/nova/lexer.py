@@ -32,6 +32,10 @@ class TokenKind(Enum):
     RESULT = auto()
     LIST = auto()
     ADD = auto()
+    LOOP = auto()
+    IN = auto()
+    BREAK = auto()
+    SKIP = auto()
     LEFT_BRACE = auto()
     RIGHT_BRACE = auto()
     NEWLINE = auto()
@@ -187,6 +191,10 @@ class Lexer:
                     "result": TokenKind.RESULT,
                     "list": TokenKind.LIST,
                     "add": TokenKind.ADD,
+                    "loop": TokenKind.LOOP,
+                    "in": TokenKind.IN,
+                    "break": TokenKind.BREAK,
+                    "skip": TokenKind.SKIP,
                 }
                 tokens.append(Token(keywords.get(word, TokenKind.IDENTIFIER), word, line_number, start + 1))
                 continue

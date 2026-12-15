@@ -119,7 +119,25 @@ class AddElementStatement:
     line: int
 
 
-Statement = Assignment | IfStatement | RepeatStatement | WhileStatement | FunctionDeclaration | ResultStatement | ExpressionStatement | AddElementStatement
+@dataclass(frozen=True)
+class ForEachStatement:
+    variable: str
+    collection: Expression
+    body: list["Statement"]
+    line: int
+
+
+@dataclass(frozen=True)
+class BreakStatement:
+    line: int
+
+
+@dataclass(frozen=True)
+class SkipStatement:
+    line: int
+
+
+Statement = Assignment | IfStatement | RepeatStatement | WhileStatement | FunctionDeclaration | ResultStatement | ExpressionStatement | AddElementStatement | ForEachStatement | BreakStatement | SkipStatement
 
 
 class ParserError(ValueError):
@@ -149,6 +167,12 @@ class Parser:
                 statements.append(self._parse_times())
             elif kind is TokenKind.WHILE:
                 statements.append(self._parse_while())
+            elif kind is TokenKind.LOOP:
+                statements.append(self._parse_for_each())
+            elif kind is TokenKind.BREAK:
+                statements.append(self._parse_loop_control(TokenKind.BREAK))
+            elif kind is TokenKind.SKIP:
+                statements.append(self._parse_loop_control(TokenKind.SKIP))
             elif kind is TokenKind.FN:
                 statements.append(self._parse_function())
             elif kind is TokenKind.RESULT:
@@ -177,6 +201,29 @@ class Parser:
                 statements.append(self._parse_assignment())
 
         return statements
+
+    def _parse_for_each(self) -> ForEachStatement:
+        keyword = self._expect(TokenKind.LOOP, "Mot-clé 'loop' attendu.")
+        variable = self._expect(TokenKind.IDENTIFIER, "Nom de variable de boucle attendu.")
+        self._expect(TokenKind.IN, "Mot-clé 'in' attendu après la variable de boucle.")
+        collection = self._expect(TokenKind.IDENTIFIER, "Nom de collection attendu.")
+        body = self._parse_block("après la collection de 'loop'")
+        return ForEachStatement(
+            variable.value, VariableReference(collection.value), body, keyword.line
+        )
+
+    def _parse_loop_control(self, kind: TokenKind) -> BreakStatement | SkipStatement:
+        token = self._expect(kind, "Instruction de contrôle de boucle attendue.")
+        if self._current().kind not in (
+            TokenKind.NEWLINE, TokenKind.EOF, TokenKind.RIGHT_BRACE
+        ):
+            current = self._current()
+            raise ParserError(
+                f"Fin de ligne attendue à la ligne {current.line}, colonne {current.column}."
+            )
+        if kind is TokenKind.BREAK:
+            return BreakStatement(token.line)
+        return SkipStatement(token.line)
 
     def _parse_add_elements(self) -> AddElementStatement:
         name = self._expect(TokenKind.IDENTIFIER, "Nom de liste attendu.")

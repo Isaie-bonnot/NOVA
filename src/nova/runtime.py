@@ -4,11 +4,13 @@ from dataclasses import dataclass
 from .parser import (
     AddElementStatement,
     Assignment,
+    BreakStatement,
     BinaryExpression,
     BooleanLiteral,
     CallExpression,
     Expression,
     ExpressionStatement,
+    ForEachStatement,
     FunctionDeclaration,
     IfStatement,
     IndexExpression,
@@ -16,6 +18,7 @@ from .parser import (
     NumberLiteral,
     RepeatStatement,
     ResultStatement,
+    SkipStatement,
     Statement,
     TextLiteral,
     UnaryExpression,
@@ -43,12 +46,21 @@ class _ReturnSignal(Exception):
         self.value = value
 
 
+class _BreakSignal(Exception):
+    pass
+
+
+class _SkipSignal(Exception):
+    pass
+
+
 class Runtime:
     def __init__(self) -> None:
         self.variables: dict[str, Value] = {}
         self.functions: dict[str, Function] = {}
         self._scopes: list[dict[str, Value]] = []
         self._call_depth = 0
+        self._loop_depth = 0
 
     def execute(self, statements: list[Statement]) -> dict[str, Value]:
         # Register functions before running top-level statements.
@@ -88,6 +100,45 @@ class Runtime:
                     collection.append(value)
                 continue
 
+            if isinstance(statement, BreakStatement):
+                if self._loop_depth == 0:
+                    raise RuntimeErrorNOVA("'break' ne peut être utilisé qu'à l'intérieur d'une boucle.")
+                raise _BreakSignal()
+
+            if isinstance(statement, SkipStatement):
+                if self._loop_depth == 0:
+                    raise RuntimeErrorNOVA("'skip' ne peut être utilisé qu'à l'intérieur d'une boucle.")
+                raise _SkipSignal()
+
+            if isinstance(statement, ForEachStatement):
+                collection = self._evaluate(statement.collection)
+                if not isinstance(collection, list):
+                    raise RuntimeErrorNOVA("La collection de 'loop' doit être une liste.")
+                target = self._scopes[-1] if self._scopes else self.variables
+                existed = statement.variable in target
+                previous = target.get(statement.variable)
+                self._loop_depth += 1
+                try:
+                    iterations = 0
+                    for item in collection:
+                        if iterations >= MAX_LOOP_ITERATIONS:
+                            raise RuntimeErrorNOVA("La boucle dépasse la limite de sécurité du prototype.")
+                        iterations += 1
+                        target[statement.variable] = item
+                        try:
+                            self._execute_statements(statement.body)
+                        except _SkipSignal:
+                            continue
+                        except _BreakSignal:
+                            break
+                finally:
+                    self._loop_depth -= 1
+                    if existed:
+                        target[statement.variable] = previous
+                    else:
+                        target.pop(statement.variable, None)
+                continue
+
             if isinstance(statement, ResultStatement):
                 if not self._scopes:
                     raise RuntimeErrorNOVA("'result' ne peut être utilisé que dans une fonction.")
@@ -99,22 +150,41 @@ class Runtime:
                     raise RuntimeErrorNOVA("Le nombre de répétitions doit être un entier positif ou nul.")
                 if count > MAX_LOOP_ITERATIONS:
                     raise RuntimeErrorNOVA("La boucle dépasse la limite de sécurité du prototype.")
-                for _ in range(count):
-                    self._execute_statements(statement.body)
+                self._loop_depth += 1
+                try:
+                    for _ in range(count):
+                        try:
+                            self._execute_statements(statement.body)
+                        except _SkipSignal:
+                            continue
+                        except _BreakSignal:
+                            break
+                finally:
+                    self._loop_depth -= 1
                 continue
 
             if isinstance(statement, WhileStatement):
                 iterations = 0
-                while True:
-                    condition = self._evaluate(statement.condition)
-                    if not isinstance(condition, bool):
-                        raise RuntimeErrorNOVA("La condition de 'while' doit être booléenne.")
-                    if not condition:
-                        break
-                    if iterations >= MAX_LOOP_ITERATIONS:
-                        raise RuntimeErrorNOVA("La boucle dépasse la limite de sécurité du prototype.")
-                    self._execute_statements(statement.body)
-                    iterations += 1
+                self._loop_depth += 1
+                try:
+                    while True:
+                        condition = self._evaluate(statement.condition)
+                        if not isinstance(condition, bool):
+                            raise RuntimeErrorNOVA("La condition de 'while' doit être booléenne.")
+                        if not condition:
+                            break
+                        if iterations >= MAX_LOOP_ITERATIONS:
+                            raise RuntimeErrorNOVA("La boucle dépasse la limite de sécurité du prototype.")
+                        try:
+                            self._execute_statements(statement.body)
+                        except _SkipSignal:
+                            iterations += 1
+                            continue
+                        except _BreakSignal:
+                            break
+                        iterations += 1
+                finally:
+                    self._loop_depth -= 1
                 continue
 
             if isinstance(statement, IfStatement):
@@ -272,6 +342,8 @@ class Runtime:
 
         self._scopes.append(local_scope)
         self._call_depth += 1
+        caller_loop_depth = self._loop_depth
+        self._loop_depth = 0
         returned = False
         result: Value = None
         try:
@@ -282,6 +354,7 @@ class Runtime:
                 result = signal.value
         finally:
             self._call_depth -= 1
+            self._loop_depth = caller_loop_depth
             self._scopes.pop()
 
         if declaration.return_type == "Nothing":

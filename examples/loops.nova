@@ -1,0 +1,20 @@
+nombres = list {
+    <$1>,
+    <$2>,
+    <$3>,
+    <$4>
+}
+
+somme = <$0>
+
+loop element in nombres {
+    if element == <$2> {
+        skip
+    }
+
+    if element == <$4> {
+        break
+    }
+
+    somme = somme + element
+}
