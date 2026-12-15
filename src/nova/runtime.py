@@ -2,7 +2,7 @@
 from dataclasses import dataclass
 
 from .parser import (
-    Assignment, BinaryExpression, BooleanLiteral, CallExpression, Expression,
+    Assignment, BinaryExpression, BooleanLiteral, CallExpression, Expression, ExpressionStatement,
     FunctionDeclaration, IfStatement, NumberLiteral, RepeatStatement,
     ResultStatement, Statement, TextLiteral, UnaryExpression,
     VariableReference, WhileStatement,
@@ -13,7 +13,7 @@ class RuntimeErrorNOVA(ValueError):
     """Raised when a NOVA instruction cannot be executed."""
 
 
-Value = str | int | float | bool
+Value = str | int | float | bool | None
 MAX_LOOP_ITERATIONS = 100_000
 MAX_CALL_DEPTH = 200
 
@@ -54,7 +54,7 @@ class Runtime:
             if isinstance(statement, FunctionDeclaration):
                 raise RuntimeErrorNOVA("Les fonctions doivent être déclarées au niveau principal.")
 
-            if isinstance(statement, ResultStatement):
+            if isinstance(statement, ExpressionStatement):\n                self._evaluate(statement.expression)\n                continue\n\n            if isinstance(statement, ResultStatement):
                 if not self._scopes:
                     raise RuntimeErrorNOVA("'result' ne peut être utilisé que dans une fonction.")
                 raise _ReturnSignal(self._evaluate(statement.value))
@@ -205,7 +205,7 @@ class Runtime:
         self._scopes.append(local_scope)
         self._call_depth += 1
         returned = False
-        result: Value = False
+        result: Value = None
         try:
             try:
                 self._execute_statements(declaration.body)
