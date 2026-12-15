@@ -5,7 +5,8 @@ from enum import Enum, auto
 
 class TokenKind(Enum):
     IDENTIFIER = auto()
-    EQUALS = auto()\n    EQUAL_EQUAL = auto()
+    EQUALS = auto()
+    EQUAL_EQUAL = auto()
     TEXT = auto()
     NUMBER = auto()
     TYPE_NUMBER = auto()
@@ -60,7 +61,7 @@ class Lexer:
                 original_line, line_number, inside_block_comment
             )
             tokens.extend(self._tokenize_line(line, line_number))
-            tokens.append(Token(TokenKind.NEWLINE, "\\n", line_number, len(line) + 1))
+            tokens.append(Token(TokenKind.NEWLINE, "\n", line_number, len(line) + 1))
 
         if inside_block_comment:
             raise LexerError("Commentaire multiligne non terminé (#! ... !#).")
@@ -114,17 +115,30 @@ class Lexer:
     def _tokenize_line(self, line: str, line_number: int) -> list[Token]:
         tokens: list[Token] = []
         symbols = {
-            "=": TokenKind.EQUALS, "+": TokenKind.PLUS, "-": TokenKind.MINUS,
-            "*": TokenKind.STAR, "/": TokenKind.SLASH, "(": TokenKind.LEFT_PAREN,
-            ")": TokenKind.RIGHT_PAREN, "{": TokenKind.LEFT_BRACE,
-            "}": TokenKind.RIGHT_BRACE, ":": TokenKind.COLON, ",": TokenKind.COMMA,
+            "=": TokenKind.EQUALS,
+            "+": TokenKind.PLUS,
+            "-": TokenKind.MINUS,
+            "*": TokenKind.STAR,
+            "/": TokenKind.SLASH,
+            "(": TokenKind.LEFT_PAREN,
+            ")": TokenKind.RIGHT_PAREN,
+            "{": TokenKind.LEFT_BRACE,
+            "}": TokenKind.RIGHT_BRACE,
+            ":": TokenKind.COLON,
+            ",": TokenKind.COMMA,
         }
         index = 0
 
         while index < len(line):
             character = line[index]
+
             if character.isspace():
                 index += 1
+                continue
+
+            if line.startswith("==", index):
+                tokens.append(Token(TokenKind.EQUAL_EQUAL, "==", line_number, index + 1))
+                index += 2
                 continue
 
             if character in symbols:
@@ -149,10 +163,15 @@ class Lexer:
                     index += 1
                 word = line[start:index]
                 keywords = {
-                    "and": TokenKind.AND, "or": TokenKind.OR, "not": TokenKind.NOT,
-                    "if": TokenKind.IF, "else": TokenKind.ELSE,
-                    "times": TokenKind.TIMES, "while": TokenKind.WHILE,
-                    "fn": TokenKind.FN, "returns": TokenKind.RETURNS,
+                    "and": TokenKind.AND,
+                    "or": TokenKind.OR,
+                    "not": TokenKind.NOT,
+                    "if": TokenKind.IF,
+                    "else": TokenKind.ELSE,
+                    "times": TokenKind.TIMES,
+                    "while": TokenKind.WHILE,
+                    "fn": TokenKind.FN,
+                    "returns": TokenKind.RETURNS,
                     "result": TokenKind.RESULT,
                 }
                 tokens.append(Token(keywords.get(word, TokenKind.IDENTIFIER), word, line_number, start + 1))
