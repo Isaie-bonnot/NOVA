@@ -1,0 +1,5 @@
+# Premier programme de démonstration NOVA
+
+nom = <@NOVA>
+version = <$1>
+message = <@Bienvenue dans le prototype !>
