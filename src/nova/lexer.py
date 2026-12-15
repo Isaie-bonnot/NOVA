@@ -28,7 +28,9 @@ class TokenKind(Enum):
     WHILE = auto()
     FN = auto()
     RETURNS = auto()
-    RESULT = auto()\n    LIST = auto()\n    ADD = auto()
+    RESULT = auto()
+    LIST = auto()
+    ADD = auto()
     LEFT_BRACE = auto()
     RIGHT_BRACE = auto()
     NEWLINE = auto()
@@ -172,7 +174,9 @@ class Lexer:
                     "while": TokenKind.WHILE,
                     "fn": TokenKind.FN,
                     "returns": TokenKind.RETURNS,
-                    "result": TokenKind.RESULT,\n                    "list": TokenKind.LIST,\n                    "add": TokenKind.ADD,
+                    "result": TokenKind.RESULT,
+                    "list": TokenKind.LIST,
+                    "add": TokenKind.ADD,
                 }
                 tokens.append(Token(keywords.get(word, TokenKind.IDENTIFIER), word, line_number, start + 1))
                 continue
