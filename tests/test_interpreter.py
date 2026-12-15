@@ -61,7 +61,8 @@ sortie = factorielle(<$5>)"""
         self.assertEqual(result["sortie"], 120)
 
     def test_equality_compares_values(self):
-        result = self.run_source("egal = <$5> == <$5>\\ndifferent = <@a> == <@b>")
+        result = self.run_source("""egal = <$5> == <$5>
+different = <@a> == <@b>""")
         self.assertIs(result["egal"], True)
         self.assertIs(result["different"], False)
 
