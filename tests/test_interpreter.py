@@ -70,7 +70,9 @@ times <$3> {
 
     def test_times_requires_non_negative_integer(self):
         with self.assertRaisesRegex(RuntimeErrorNOVA, "entier positif"):
-            self.run_source("times <$1.5> {\\n    valeur = <$1>\\n}")
+            self.run_source("""times <$1.5> {
+    valeur = <$1>
+}""")
 
     def test_while_repeats_until_false(self):
         source = """compteur = <$0>
