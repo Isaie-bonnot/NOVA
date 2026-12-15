@@ -21,10 +21,10 @@ Fichier .nova
 Lexer       transforme le texte en tokens
     |
     v
-Parser      vérifie la syntaxe et construit les instructions
+Parser      construit un arbre d'expressions (AST)
     |
     v
-Runtime    exécute les instructions
+Runtime    évalue les expressions et exécute les instructions
     |
     v
 Résultat
@@ -33,17 +33,30 @@ Résultat
 ## Organisation
 
 - `src/nova/lexer.py` : analyse lexicale.
-- `src/nova/parser.py` : analyse syntaxique.
-- `src/nova/runtime.py` : variables et exécution.
+- `src/nova/parser.py` : analyse syntaxique et construction de l'AST.
+- `src/nova/runtime.py` : évaluation des expressions et variables.
 - `src/nova/cli.py` : interface en ligne de commande.
 - `tests/` : tests automatisés.
 - `examples/` : programmes de démonstration.
 
-## Périmètre de la version 0.1
+## Périmètre actuel
 
-La première version reconnaît les affectations simples et les littéraux texte
-`<@...>` et numériques `<$...>`. Elle vérifie qu'une variable conserve son
-type après sa création.
+Le prototype reconnaît les affectations, les références aux variables et les
+littéraux texte `<@...>` et numériques `<$...>`. Les commentaires de ligne
+(`# ... #`) et les commentaires multilignes (`#! ... !#`) sont également
+reconnus. Les expressions numériques prennent en charge :
+
+- addition : `+`
+- soustraction : `-`
+- multiplication : `*`
+- division : `/`
+- parenthèses ;
+- signes unaires `+` et `-`.
+
+La multiplication et la division sont prioritaires sur l'addition et la
+soustraction. Les parenthèses permettent de modifier cet ordre. Les variables
+conservent leur type après leur création. Les opérations arithmétiques sont
+réservées aux nombres.
 
 Les fonctions, conditions, boucles, objets, imports, compilation native et
 machine virtuelle ne sont pas encore implémentés. Ils seront ajoutés par étapes,

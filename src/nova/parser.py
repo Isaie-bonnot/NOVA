@@ -1,13 +1,44 @@
-"""Parser for the initial NOVA assignment grammar."""
+"""Parser for assignments and arithmetic expressions in NOVA."""
 from dataclasses import dataclass
 
 from .lexer import Token, TokenKind
 
 
 @dataclass(frozen=True)
+class NumberLiteral:
+    value: int | float
+
+
+@dataclass(frozen=True)
+class TextLiteral:
+    value: str
+
+
+@dataclass(frozen=True)
+class VariableReference:
+    name: str
+
+
+@dataclass(frozen=True)
+class UnaryExpression:
+    operator: str
+    operand: "Expression"
+
+
+@dataclass(frozen=True)
+class BinaryExpression:
+    left: "Expression"
+    operator: str
+    right: "Expression"
+
+
+Expression = NumberLiteral | TextLiteral | VariableReference | UnaryExpression | BinaryExpression
+
+
+@dataclass(frozen=True)
 class Assignment:
     name: str
-    value: str | int | float
+    value: Expression
     line: int
 
 
@@ -33,25 +64,65 @@ class Parser:
     def _parse_assignment(self) -> Assignment:
         name = self._expect(TokenKind.IDENTIFIER, "Nom de variable attendu.")
         self._expect(TokenKind.EQUALS, "Signe '=' attendu après le nom.")
-        value = self._current()
+        expression = self._parse_expression()
 
-        if value.kind is TokenKind.TEXT:
-            parsed_value: str | int | float = value.value
-        elif value.kind is TokenKind.NUMBER:
-            parsed_value = float(value.value) if "." in value.value else int(value.value)
-        else:
-            raise ParserError(
-                f"Valeur attendue à la ligne {value.line}, colonne {value.column}."
-            )
-
-        self.position += 1
         if self._current().kind not in (TokenKind.NEWLINE, TokenKind.EOF):
             token = self._current()
             raise ParserError(
                 f"Fin de ligne attendue à la ligne {token.line}, colonne {token.column}."
             )
 
-        return Assignment(name.value, parsed_value, name.line)
+        return Assignment(name.value, expression, name.line)
+
+    def _parse_expression(self) -> Expression:
+        return self._parse_addition()
+
+    def _parse_addition(self) -> Expression:
+        expression = self._parse_multiplication()
+        while self._current().kind in (TokenKind.PLUS, TokenKind.MINUS):
+            operator = self._current().value
+            self.position += 1
+            right = self._parse_multiplication()
+            expression = BinaryExpression(expression, operator, right)
+        return expression
+
+    def _parse_multiplication(self) -> Expression:
+        expression = self._parse_unary()
+        while self._current().kind in (TokenKind.STAR, TokenKind.SLASH):
+            operator = self._current().value
+            self.position += 1
+            right = self._parse_unary()
+            expression = BinaryExpression(expression, operator, right)
+        return expression
+
+    def _parse_unary(self) -> Expression:
+        if self._current().kind in (TokenKind.PLUS, TokenKind.MINUS):
+            operator = self._current().value
+            self.position += 1
+            return UnaryExpression(operator, self._parse_unary())
+        return self._parse_primary()
+
+    def _parse_primary(self) -> Expression:
+        token = self._current()
+
+        if self._match(TokenKind.NUMBER):
+            number = float(token.value) if any(char in token.value for char in ".eE") else int(token.value)
+            return NumberLiteral(number)
+
+        if self._match(TokenKind.TEXT):
+            return TextLiteral(token.value)
+
+        if self._match(TokenKind.IDENTIFIER):
+            return VariableReference(token.value)
+
+        if self._match(TokenKind.LEFT_PAREN):
+            expression = self._parse_expression()
+            self._expect(TokenKind.RIGHT_PAREN, "Parenthèse fermante ')' attendue.")
+            return expression
+
+        raise ParserError(
+            f"Expression attendue à la ligne {token.line}, colonne {token.column}."
+        )
 
     def _current(self) -> Token:
         return self.tokens[self.position]

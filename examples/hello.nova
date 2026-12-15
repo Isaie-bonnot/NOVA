@@ -1,3 +1,7 @@
 nom = <@NOVA>
 version = <$1>
 message = <@Bienvenue dans le prototype !>
+
+base = <$10>
+multiplicateur = <$3>
+resultat = base * multiplicateur + <$2>

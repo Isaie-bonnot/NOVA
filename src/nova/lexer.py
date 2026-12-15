@@ -1,8 +1,4 @@
-"""Lexical analysis for the first NOVA bootstrap prototype.
-
-This first version intentionally supports only assignments and typed literals.
-The grammar will grow as the language specification becomes more precise.
-"""
+"""Lexical analysis for the NOVA bootstrap prototype."""
 from dataclasses import dataclass
 from enum import Enum, auto
 
@@ -12,6 +8,12 @@ class TokenKind(Enum):
     EQUALS = auto()
     TEXT = auto()
     NUMBER = auto()
+    PLUS = auto()
+    MINUS = auto()
+    STAR = auto()
+    SLASH = auto()
+    LEFT_PAREN = auto()
+    RIGHT_PAREN = auto()
     NEWLINE = auto()
     EOF = auto()
 
@@ -35,16 +37,82 @@ class Lexer:
     def tokenize(self) -> list[Token]:
         tokens: list[Token] = []
         lines = self.source.splitlines()
+        inside_block_comment = False
 
-        for line_number, line in enumerate(lines, start=1):
+        for line_number, original_line in enumerate(lines, start=1):
+            line, inside_block_comment = self._remove_comments(
+                original_line, line_number, inside_block_comment
+            )
             tokens.extend(self._tokenize_line(line, line_number))
             tokens.append(Token(TokenKind.NEWLINE, "\\n", line_number, len(line) + 1))
+
+        if inside_block_comment:
+            raise LexerError("Commentaire multiligne non terminé (#! ... !#).")
 
         tokens.append(Token(TokenKind.EOF, "", len(lines) + 1, 1))
         return tokens
 
+    def _remove_comments(
+        self, line: str, line_number: int, inside_block_comment: bool
+    ) -> tuple[str, bool]:
+        """Replace comments with spaces so token columns remain accurate."""
+        characters = list(line)
+        index = 0
+
+        while index < len(line):
+            if inside_block_comment:
+                closing = line.find("!#", index)
+                end = len(line) if closing == -1 else closing + 2
+                for position in range(index, end):
+                    characters[position] = " "
+                index = end
+                if closing != -1:
+                    inside_block_comment = False
+                continue
+
+            # Comment markers inside a typed literal are ordinary text.
+            if line[index] == "<":
+                closing_literal = line.find(">", index + 1)
+                if closing_literal == -1:
+                    index = len(line)
+                else:
+                    index = closing_literal + 1
+                continue
+
+            if line.startswith("#!", index):
+                inside_block_comment = True
+                characters[index] = " "
+                if index + 1 < len(line):
+                    characters[index + 1] = " "
+                index += 2
+                continue
+
+            if line[index] == "#":
+                closing = line.find("#", index + 1)
+                if closing == -1:
+                    raise LexerError(
+                        f"Commentaire non terminé à la ligne {line_number}."
+                    )
+                for position in range(index, closing + 1):
+                    characters[position] = " "
+                index = closing + 1
+                continue
+
+            index += 1
+
+        return "".join(characters), inside_block_comment
+
     def _tokenize_line(self, line: str, line_number: int) -> list[Token]:
         tokens: list[Token] = []
+        symbols = {
+            "=": TokenKind.EQUALS,
+            "+": TokenKind.PLUS,
+            "-": TokenKind.MINUS,
+            "*": TokenKind.STAR,
+            "/": TokenKind.SLASH,
+            "(": TokenKind.LEFT_PAREN,
+            ")": TokenKind.RIGHT_PAREN,
+        }
         index = 0
 
         while index < len(line):
@@ -54,8 +122,8 @@ class Lexer:
                 index += 1
                 continue
 
-            if character == "=":
-                tokens.append(Token(TokenKind.EQUALS, character, line_number, index + 1))
+            if character in symbols:
+                tokens.append(Token(symbols[character], character, line_number, index + 1))
                 index += 1
                 continue
 
@@ -99,10 +167,10 @@ class Lexer:
             return Token(TokenKind.TEXT, value, line_number, start + 1), closing + 1
 
         try:
-            number = float(value) if "." in value else int(value)
+            number = float(value) if any(char in value for char in ".eE") else int(value)
         except ValueError as error:
             raise LexerError(
                 f"Nombre invalide {value!r} à la ligne {line_number}."
             ) from error
 
-        return Token(TokenKind.NUMBER, str(number), line_number, start + 1), closing + 1
+        return Token(TokenKind.NUMBER, repr(number), line_number, start + 1), closing + 1

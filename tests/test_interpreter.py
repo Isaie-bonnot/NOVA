@@ -1,6 +1,6 @@
 import unittest
 
-from nova.lexer import Lexer
+from nova.lexer import Lexer, LexerError
 from nova.parser import Parser
 from nova.runtime import Runtime, RuntimeErrorNOVA
 
@@ -12,16 +12,56 @@ class InterpreterTests(unittest.TestCase):
         return Runtime().execute(statements)
 
     def test_text_and_number_assignments(self):
-        result = self.run_source("nom = <@NOVA>\\nage = <$14>")
+        result = self.run_source("nom = <@NOVA>\nage = <$14>")
         self.assertEqual(result["nom"], "NOVA")
         self.assertEqual(result["age"], 14)
 
     def test_variable_type_cannot_change(self):
         with self.assertRaises(RuntimeErrorNOVA):
-            self.run_source("score = <$10>\\nscore = <@dix>")
+            self.run_source("score = <$10>\nscore = <@dix>")
 
     def test_empty_source(self):
         self.assertEqual(self.run_source(""), {})
+
+    def test_arithmetic_and_precedence(self):
+        result = self.run_source("total = <$2> + <$3> * <$4>")
+        self.assertEqual(result["total"], 14)
+
+    def test_parentheses_override_precedence(self):
+        result = self.run_source("total = (<$2> + <$3>) * <$4>")
+        self.assertEqual(result["total"], 20)
+
+    def test_unary_minus(self):
+        result = self.run_source("temperature = -<$5>")
+        self.assertEqual(result["temperature"], -5)
+
+    def test_single_line_comment(self):
+        result = self.run_source("# commentaire #\nvaleur = <$7>")
+        self.assertEqual(result["valeur"], 7)
+
+    def test_comment_marker_inside_text_literal(self):
+        result = self.run_source("message = <@hello # NOVA #>")
+        self.assertEqual(result["message"], "hello # NOVA #")
+
+    def test_multiline_comment(self):
+        result = self.run_source("#! début\ncommentaire\nfin !#\nvaleur = <$8>")
+        self.assertEqual(result["valeur"], 8)
+
+    def test_unclosed_multiline_comment(self):
+        with self.assertRaisesRegex(LexerError, "non terminé"):
+            Lexer("#! commentaire ouvert").tokenize()
+
+    def test_variable_reference(self):
+        result = self.run_source("prix = <$12>\ntotal = prix * <$3>")
+        self.assertEqual(result["total"], 36)
+
+    def test_unknown_variable(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Variable inconnue"):
+            self.run_source("total = inconnu + <$1>")
+
+    def test_division_by_zero(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Division par zéro"):
+            self.run_source("resultat = <$10> / <$0>")
 
 
 if __name__ == "__main__":
