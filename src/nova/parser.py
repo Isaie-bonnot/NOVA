@@ -182,7 +182,14 @@ class ObjectMutationStatement:
     line: int
 
 
-Statement = Assignment | IfStatement | RepeatStatement | WhileStatement | FunctionDeclaration | ResultStatement | ExpressionStatement | AddElementStatement | ForEachStatement | BreakStatement | SkipStatement | ConstantDeclaration | GlobalDeclaration | DeleteStatement | TypeDeclaration | ObjectMutationStatement
+@dataclass(frozen=True)
+class CheckStatement:
+    check_body: list["Statement"]
+    error_body: list["Statement"]
+    line: int
+
+
+Statement = Assignment | IfStatement | RepeatStatement | WhileStatement | FunctionDeclaration | ResultStatement | ExpressionStatement | AddElementStatement | ForEachStatement | BreakStatement | SkipStatement | ConstantDeclaration | GlobalDeclaration | DeleteStatement | TypeDeclaration | ObjectMutationStatement | CheckStatement
 
 
 class ParserError(ValueError):
@@ -228,6 +235,8 @@ class Parser:
                 statements.append(self._parse_delete())
             elif kind is TokenKind.TYPE:
                 statements.append(self._parse_type_declaration())
+            elif kind is TokenKind.CHECK:
+                statements.append(self._parse_check())
             elif kind is TokenKind.FN:
                 statements.append(self._parse_function())
             elif kind is TokenKind.RESULT:
@@ -359,6 +368,14 @@ class Parser:
 
         self._expect(TokenKind.RIGHT_BRACE, "Accolade fermante attendue après les éléments de liste.")
         return ListLiteral(elements)
+
+    def _parse_check(self) -> CheckStatement:
+        keyword = self._expect(TokenKind.CHECK, "Mot-clé 'check' attendu.")
+        check_body = self._parse_block("après 'check'")
+        self._skip_newlines()
+        self._expect(TokenKind.ERROR, "Bloc 'error' attendu après le bloc 'check'.")
+        error_body = self._parse_block("après 'error'")
+        return CheckStatement(check_body, error_body, keyword.line)
 
     def _parse_type_declaration(self) -> TypeDeclaration:
         keyword = self._expect(TokenKind.TYPE, "Mot-clé 'type' attendu.")
