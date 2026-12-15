@@ -1,7 +1,7 @@
 import unittest
 
 from nova.lexer import Lexer, LexerError
-from nova.parser import Parser
+from nova.parser import Parser, ParserError
 from nova.runtime import Runtime, RuntimeErrorNOVA
 
 
