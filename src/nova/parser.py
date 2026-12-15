@@ -96,7 +96,12 @@ class IfStatement:
     line: int
 
 
-@dataclass(frozen=True)\nclass ExpressionStatement:\n    expression: Expression\n\n\nStatement = Assignment | IfStatement | RepeatStatement | WhileStatement | FunctionDeclaration | ResultStatement | ExpressionStatement
+@dataclass(frozen=True)
+class ExpressionStatement:
+    expression: Expression
+
+
+Statement = Assignment | IfStatement | RepeatStatement | WhileStatement | FunctionDeclaration | ResultStatement | ExpressionStatement
 
 
 class ParserError(ValueError):
@@ -118,6 +123,7 @@ class Parser:
         while self._current().kind not in (end_kind, TokenKind.EOF):
             if self._match(TokenKind.NEWLINE):
                 continue
+
             kind = self._current().kind
             if kind is TokenKind.IF:
                 statements.append(self._parse_if())
@@ -129,8 +135,24 @@ class Parser:
                 statements.append(self._parse_function())
             elif kind is TokenKind.RESULT:
                 statements.append(self._parse_result())
+            elif (
+                kind is TokenKind.IDENTIFIER
+                and self.tokens[self.position + 1].kind is TokenKind.LEFT_PAREN
+            ):
+                expression = self._parse_expression()
+                if not isinstance(expression, CallExpression):
+                    raise ParserError("Seul un appel de fonction peut être une instruction isolée.")
+                if self._current().kind not in (
+                    TokenKind.NEWLINE, TokenKind.EOF, TokenKind.RIGHT_BRACE
+                ):
+                    token = self._current()
+                    raise ParserError(
+                        f"Fin de ligne attendue à la ligne {token.line}, colonne {token.column}."
+                    )
+                statements.append(ExpressionStatement(expression))
             else:
                 statements.append(self._parse_assignment())
+
         return statements
 
     def _parse_function(self) -> FunctionDeclaration:
@@ -161,7 +183,11 @@ class Parser:
             return "$"
         if self._match(TokenKind.TYPE_TEXT):
             return "@"
-        if allow_nothing and self._current().kind is TokenKind.IDENTIFIER and self._current().value == "Nothing":
+        if (
+            allow_nothing
+            and self._current().kind is TokenKind.IDENTIFIER
+            and self._current().value == "Nothing"
+        ):
             self.position += 1
             return "Nothing"
         token = self._current()
@@ -170,9 +196,13 @@ class Parser:
     def _parse_result(self) -> ResultStatement:
         keyword = self._expect(TokenKind.RESULT, "Mot-clé 'result' attendu.")
         value = self._parse_expression()
-        if self._current().kind not in (TokenKind.NEWLINE, TokenKind.EOF, TokenKind.RIGHT_BRACE):
+        if self._current().kind not in (
+            TokenKind.NEWLINE, TokenKind.EOF, TokenKind.RIGHT_BRACE
+        ):
             token = self._current()
-            raise ParserError(f"Fin de ligne attendue à la ligne {token.line}, colonne {token.column}.")
+            raise ParserError(
+                f"Fin de ligne attendue à la ligne {token.line}, colonne {token.column}."
+            )
         return ResultStatement(value, keyword.line)
 
     def _parse_times(self) -> RepeatStatement:
@@ -218,9 +248,13 @@ class Parser:
         name = self._expect(TokenKind.IDENTIFIER, "Nom de variable attendu.")
         self._expect(TokenKind.EQUALS, "Signe '=' attendu après le nom.")
         expression = self._parse_expression()
-        if self._current().kind not in (TokenKind.NEWLINE, TokenKind.EOF, TokenKind.RIGHT_BRACE):
+        if self._current().kind not in (
+            TokenKind.NEWLINE, TokenKind.EOF, TokenKind.RIGHT_BRACE
+        ):
             token = self._current()
-            raise ParserError(f"Fin de ligne attendue à la ligne {token.line}, colonne {token.column}.")
+            raise ParserError(
+                f"Fin de ligne attendue à la ligne {token.line}, colonne {token.column}."
+            )
         return Assignment(name.value, expression, name.line)
 
     def _parse_expression(self) -> Expression:
@@ -233,9 +267,15 @@ class Parser:
         return expression
 
     def _parse_and(self) -> Expression:
-        expression = self._parse_addition()
+        expression = self._parse_equality()
         while self._match(TokenKind.AND):
-            expression = BinaryExpression(expression, "and", self._parse_addition())
+            expression = BinaryExpression(expression, "and", self._parse_equality())
+        return expression
+
+    def _parse_equality(self) -> Expression:
+        expression = self._parse_addition()
+        while self._match(TokenKind.EQUAL_EQUAL):
+            expression = BinaryExpression(expression, "==", self._parse_addition())
         return expression
 
     def _parse_addition(self) -> Expression:
@@ -288,7 +328,9 @@ class Parser:
             expression = self._parse_expression()
             self._expect(TokenKind.RIGHT_PAREN, "Parenthèse fermante ')' attendue.")
             return expression
-        raise ParserError(f"Expression attendue à la ligne {token.line}, colonne {token.column}.")
+        raise ParserError(
+            f"Expression attendue à la ligne {token.line}, colonne {token.column}."
+        )
 
     def _current(self) -> Token:
         return self.tokens[self.position]
