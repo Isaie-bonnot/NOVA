@@ -45,7 +45,9 @@ class InterpreterTests(unittest.TestCase):
 
     def test_if_condition_must_be_boolean(self):
         with self.assertRaisesRegex(RuntimeErrorNOVA, "doit être booléenne"):
-            self.run_source("if <$1> {\\n    valeur = <$2>\\n}")
+            self.run_source("""if <$1> {
+    valeur = <$2>
+}""")
 
     def test_nested_if(self):
         source = """if true {
