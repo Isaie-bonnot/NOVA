@@ -491,6 +491,58 @@ valeur {
     nom = <@test>
 }""")
 
+    def test_check_catches_runtime_error(self):
+        source = """check {
+    resultat = <$10> / <$0>
+} error {
+    message = error_message
+}"""
+        result = self.run_source(source)
+        self.assertIn("Division par zéro", result["message"])
+        self.assertNotIn("error_message", result)
+
+    def test_check_skips_error_block_when_successful(self):
+        source = """check {
+    resultat = <$10> / <$2>
+} error {
+    erreur = <@non>
+}"""
+        result = self.run_source(source)
+        self.assertEqual(result["resultat"], 5)
+        self.assertNotIn("erreur", result)
+
+    def test_check_catches_function_runtime_error(self):
+        source = """fn diviser(a: $, b: $) returns $ {
+    result a / b
+}
+check {
+    resultat = diviser(<$8>, <$0>)
+} error {
+    message = error_message
+}"""
+        result = self.run_source(source)
+        self.assertIn("Division par zéro", result["message"])
+
+    def test_check_restores_previous_error_message(self):
+        source = """error_message = <@ancienne>
+check {
+    resultat = <$1> / <$0>
+} error {
+    copie = error_message
+}"""
+        result = self.run_source(source)
+        self.assertEqual(result["copie"], "Division par zéro.")
+        self.assertEqual(result["error_message"], "ancienne")
+
+    def test_error_block_errors_are_not_silently_swallowed(self):
+        source = """check {
+    resultat = <$1> / <$0>
+} error {
+    inconnu = variable_absente
+}"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Variable inconnue"):
+            self.run_source(source)
+
     def test_boolean_literals(self):
         result = self.run_source("actif = true\narchive = false")
         self.assertIs(result["actif"], True)

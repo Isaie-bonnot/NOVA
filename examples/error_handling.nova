@@ -1,0 +1,5 @@
+check {
+    resultat = <$10> / <$0>
+} error {
+    message = error_message
+}

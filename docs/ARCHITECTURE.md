@@ -108,6 +108,11 @@ lit une propriété ; un bloc `objet { propriete = valeur }` la modifie en respe
 son type. `==` compare les valeurs des objets et `===` vérifie leur identité.
 L'héritage, les méthodes et les niveaux de visibilité restent à implémenter.
 
+La gestion d'erreurs utilise `check { ... } error { ... }`. Si une erreur
+d'exécution NOVA se produit dans le bloc `check`, le bloc `error` est exécuté.
+Le texte de l'erreur est disponible temporairement dans `error_message`, puis
+la variable est restaurée à son état précédent.
+
 Les imports, la compilation native et la machine virtuelle restent
 à implémenter par étapes.
 
