@@ -48,6 +48,20 @@ class Assignment:
 
 
 @dataclass(frozen=True)
+class RepeatStatement:
+    count: Expression
+    body: list[\"Statement\"]
+    line: int
+
+
+@dataclass(frozen=True)
+class WhileStatement:
+    condition: Expression
+    body: list[\"Statement\"]
+    line: int
+
+
+@dataclass(frozen=True)
 class IfStatement:
     condition: Expression
     then_body: list["Statement"]
@@ -55,7 +69,7 @@ class IfStatement:
     line: int
 
 
-Statement = Assignment | IfStatement
+Statement = Assignment | IfStatement | RepeatStatement | WhileStatement
 
 
 class ParserError(ValueError):
@@ -79,9 +93,32 @@ class Parser:
                 continue
             if self._current().kind is TokenKind.IF:
                 statements.append(self._parse_if())
+            elif self._current().kind is TokenKind.TIMES:
+                statements.append(self._parse_times())
+            elif self._current().kind is TokenKind.WHILE:
+                statements.append(self._parse_while())
             else:
                 statements.append(self._parse_assignment())
         return statements
+
+    def _parse_times(self) -> RepeatStatement:
+        keyword = self._expect(TokenKind.TIMES, \"Mot-clé 'times' attendu.\")
+        count = self._parse_expression()
+        body = self._parse_block(\"après 'times'\")
+        return RepeatStatement(count, body, keyword.line)
+
+    def _parse_while(self) -> WhileStatement:
+        keyword = self._expect(TokenKind.WHILE, \"Mot-clé 'while' attendu.\")
+        condition = self._parse_expression()
+        body = self._parse_block(\"après 'while'\")
+        return WhileStatement(condition, body, keyword.line)
+
+    def _parse_block(self, context: str) -> list[Statement]:
+        self._expect(TokenKind.LEFT_BRACE, f\"Accolade ouvrante '{{' attendue {context}.\")
+        self._skip_newlines()
+        body = self._parse_statements(TokenKind.RIGHT_BRACE)
+        self._expect(TokenKind.RIGHT_BRACE, \"Accolade fermante '}' attendue.\")
+        return body
 
     def _parse_if(self) -> IfStatement:
         keyword = self._expect(TokenKind.IF, "Mot-clé 'if' attendu.")
