@@ -30,6 +30,22 @@ sortie = doubler(<$7>)"""
         self.assertEqual(result["valeur"], 100)
         self.assertEqual(result["sortie"], 14)
 
+    def test_recursive_function(self):
+        source = """fn factorielle(n: $) returns $ {
+    if n == <$0> {
+        result <$1>
+    }
+    result n * factorielle(n - <$1>)
+}
+sortie = factorielle(<$5>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["sortie"], 120)
+
+    def test_equality_compares_values(self):
+        result = self.run_source("egal = <$5> == <$5>\\ndifferent = <@a> == <@b>")
+        self.assertIs(result["egal"], True)
+        self.assertIs(result["different"], False)
+
     def test_function_rejects_wrong_argument_type(self):
         source = """fn doubler(n: $) returns $ {
     result n * <$2>
