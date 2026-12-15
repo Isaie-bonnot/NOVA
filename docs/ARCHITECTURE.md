@@ -41,8 +41,10 @@ Résultat
 
 ## Périmètre actuel
 
-Le prototype reconnaît les affectations et les littéraux texte `<@...>` et
-numériques `<$...>`. Les expressions numériques prennent en charge :
+Le prototype reconnaît les affectations, les références aux variables et les
+littéraux texte `<@...>` et numériques `<$...>`. Les commentaires de ligne
+(`# ... #`) et les commentaires multilignes (`#! ... !#`) sont également
+reconnus. Les expressions numériques prennent en charge :
 
 - addition : `+`
 - soustraction : `-`
