@@ -621,7 +621,7 @@ sortie = additionner(a = <$1>, a = <$2>)"""
     result a + b
 }
 sortie = additionner(<$1>)"""
-        with self.assertRaisesRegex(RuntimeErrorNOVA, "Arguments invalides"):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "attend 2 argument"):
             self.run_source(source)
 
     def test_positional_argument_after_named_is_rejected(self):
