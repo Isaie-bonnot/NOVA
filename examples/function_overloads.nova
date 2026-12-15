@@ -1,0 +1,17 @@
+fn multiplier(a: $, b: $ = <$2>) returns $ {
+    result a * b
+}
+
+a = multiplier(<$3>)
+b = multiplier(b = <$4>, a = <$3>)
+
+fn convertir(valeur: $) returns @ {
+    result <@nombre>
+}
+
+fn convertir(valeur: @) returns @ {
+    result valeur
+}
+
+c = convertir(<$5>)
+d = convertir(<@NOVA>)

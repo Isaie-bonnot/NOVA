@@ -70,7 +70,7 @@ class _SkipSignal(Exception):
 class Runtime:
     def __init__(self) -> None:
         self.variables: dict[str, Value] = {}
-        self.functions: dict[str, Function] = {}
+        self.functions: dict[str, list[Function]] = {}
         self.types: dict[str, TypeDeclaration] = {}
         self._scopes: list[dict[str, Value]] = []
         self._call_depth = 0
@@ -98,9 +98,19 @@ class Runtime:
 
         for statement in statements:
             if isinstance(statement, FunctionDeclaration):
-                if statement.name in self.functions:
-                    raise RuntimeErrorNOVA(f"Fonction déjà déclarée : '{statement.name}'.")
-                self.functions[statement.name] = Function(statement)
+                overloads = self.functions.setdefault(statement.name, [])
+                signature = tuple(
+                    parameter.value_type for parameter in statement.parameters
+                )
+                if any(
+                    tuple(parameter.value_type for parameter in item.declaration.parameters)
+                    == signature
+                    for item in overloads
+                ):
+                    raise RuntimeErrorNOVA(
+                        f"Une surcharge de '{statement.name}' existe déjà pour ces types."
+                    )
+                overloads.append(Function(statement))
 
         executable = [
             statement for statement in statements
@@ -510,10 +520,12 @@ class Runtime:
         raise RuntimeErrorNOVA("Expression inconnue dans le moteur NOVA.")
 
     def _get_property(self, call: CallExpression) -> Value:
-        if len(call.arguments) != 2:
-            raise RuntimeErrorNOVA("'get' attend exactement deux arguments : objet et nom de propriété.")
-        instance = self._evaluate(call.arguments[0])
-        property_name = self._evaluate(call.arguments[1])
+        if len(call.arguments) != 2 or any(
+            argument.name is not None for argument in call.arguments
+        ):
+            raise RuntimeErrorNOVA("'get' attend deux arguments positionnels : objet et nom de propriété.")
+        instance = self._evaluate(call.arguments[0].value)
+        property_name = self._evaluate(call.arguments[1].value)
         if not isinstance(instance, ObjectValue):
             raise RuntimeErrorNOVA("Le premier argument de 'get' doit être un objet.")
         if not isinstance(property_name, str):
@@ -525,24 +537,103 @@ class Runtime:
         return instance.properties[property_name]
 
     def _call_function(self, call: CallExpression) -> Value:
-        function = self.functions.get(call.name)
-        if function is None:
+        overloads = self.functions.get(call.name)
+        if not overloads:
             raise RuntimeErrorNOVA(f"Fonction inconnue : '{call.name}'.")
-        declaration = function.declaration
-        if len(call.arguments) != len(declaration.parameters):
-            raise RuntimeErrorNOVA(
-                f"'{call.name}' attend {len(declaration.parameters)} argument(s), "
-                f"{len(call.arguments)} reçu(s)."
-            )
         if self._call_depth >= MAX_CALL_DEPTH:
             raise RuntimeErrorNOVA("Profondeur maximale d'appel de fonction dépassée.")
 
-        local_scope: dict[str, Value] = {}
-        for parameter, argument in zip(declaration.parameters, call.arguments):
-            value = self._evaluate(argument)
-            self._check_type(value, parameter.value_type, f"paramètre '{parameter.name}'")
-            local_scope[parameter.name] = value
+        evaluated_arguments = [
+            (argument.name, self._evaluate(argument.value))
+            for argument in call.arguments
+        ]
+        matches: list[tuple[FunctionDeclaration, dict[int, Value]]] = []
+        shape_matched = False
 
+        for function in overloads:
+            declaration = function.declaration
+            bound: dict[int, Value] = {}
+            positional_index = 0
+            named_started = False
+            valid = True
+
+            for argument_name, value in evaluated_arguments:
+                if argument_name is None:
+                    if named_started or positional_index >= len(declaration.parameters):
+                        valid = False
+                        break
+                    parameter_index = positional_index
+                    positional_index += 1
+                else:
+                    named_started = True
+                    parameter_index = next(
+                        (
+                            index for index, parameter in enumerate(declaration.parameters)
+                            if parameter.name == argument_name
+                        ),
+                        -1,
+                    )
+                    if parameter_index == -1:
+                        valid = False
+                        break
+
+                if parameter_index in bound:
+                    valid = False
+                    break
+                bound[parameter_index] = value
+
+            if not valid:
+                continue
+
+            if any(
+                index not in bound and parameter.default_value is None
+                for index, parameter in enumerate(declaration.parameters)
+            ):
+                continue
+
+            shape_matched = True
+            if any(
+                not self._matches_type(
+                    bound[index], declaration.parameters[index].value_type
+                )
+                for index in bound
+            ):
+                continue
+
+            matches.append((declaration, bound))
+
+        if not matches:
+            if shape_matched:
+                raise RuntimeErrorNOVA(
+                    f"Type incorrect pour les arguments de '{call.name}'."
+                )
+            if all(name is None for name, _ in evaluated_arguments):
+                minimum_required = min(
+                    sum(parameter.default_value is None for parameter in item.declaration.parameters)
+                    for item in overloads
+                )
+                maximum_allowed = max(
+                    len(item.declaration.parameters) for item in overloads
+                )
+                received = len(evaluated_arguments)
+                if received < minimum_required:
+                    raise RuntimeErrorNOVA(
+                        f"'{call.name}' attend {minimum_required} argument(s), {received} reçu(s)."
+                    )
+                if received > maximum_allowed:
+                    raise RuntimeErrorNOVA(
+                        f"'{call.name}' accepte au maximum {maximum_allowed} argument(s), {received} reçu(s)."
+                    )
+            raise RuntimeErrorNOVA(
+                f"Arguments invalides pour '{call.name}' : noms, nombre ou valeurs manquantes."
+            )
+        if len(matches) > 1:
+            raise RuntimeErrorNOVA(
+                f"Appel ambigu : plusieurs surcharges de '{call.name}' correspondent."
+            )
+
+        declaration, bound_arguments = matches[0]
+        local_scope: dict[str, Value] = {}
         self._scopes.append(local_scope)
         self._scope_constants.append(set())
         self._global_declarations.append(set())
@@ -551,7 +642,18 @@ class Runtime:
         self._loop_depth = 0
         returned = False
         result: Value = None
+
         try:
+            for index, parameter in enumerate(declaration.parameters):
+                if index in bound_arguments:
+                    value = bound_arguments[index]
+                else:
+                    value = self._evaluate(parameter.default_value)
+                self._check_type(
+                    value, parameter.value_type, f"paramètre '{parameter.name}'"
+                )
+                local_scope[parameter.name] = value
+
             try:
                 self._execute_statements(declaration.body)
             except _ReturnSignal as signal:
@@ -576,6 +678,15 @@ class Runtime:
             raise RuntimeErrorNOVA(f"La fonction '{call.name}' doit renvoyer une valeur.")
         self._check_type(result, declaration.return_type, f"résultat de '{call.name}'")
         return result
+
+    def _matches_type(self, value: Value, expected: str) -> bool:
+        if expected == "$":
+            return isinstance(value, (int, float)) and not isinstance(value, bool)
+        if expected == "@":
+            return isinstance(value, str)
+        if expected in self.types:
+            return isinstance(value, ObjectValue) and value.type_name == expected
+        return False
 
     def _check_type(self, value: Value, expected: str, context: str) -> None:
         if expected == "$":

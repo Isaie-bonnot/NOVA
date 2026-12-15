@@ -113,6 +113,12 @@ d'exécution NOVA se produit dans le bloc `check`, le bloc `error` est exécuté
 Le texte de l'erreur est disponible temporairement dans `error_message`, puis
 la variable est restaurée à son état précédent.
 
+Les fonctions peuvent être surchargées lorsque leurs types de paramètres
+diffèrent. Les paramètres finaux peuvent recevoir une valeur par défaut avec
+`nom: $ = <$valeur>`. Les appels acceptent des arguments nommés, par exemple
+`calculer(b = <$2>, a = <$1>)`. Les arguments positionnels doivent précéder
+les arguments nommés.
+
 Les imports, la compilation native et la machine virtuelle restent
 à implémenter par étapes.
 

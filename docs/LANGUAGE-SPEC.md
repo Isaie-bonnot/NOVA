@@ -116,8 +116,24 @@ Décisions retenues :
 - récursivité autorisée ;
 - fonctions anonymes non prévues ;
 - surcharge autorisée lorsque les types des paramètres diffèrent ;
-- paramètres par défaut autorisés ;
+- paramètres par défaut autorisés sur les paramètres finaux ;
 - arguments nommés autorisés lors de l'appel.
+
+Le prototype prend en charge les surcharges, les paramètres par défaut et les
+arguments nommés :
+
+```nova
+fn multiplier(a: $, b: $ = <$2>) returns $ {
+    result a * b
+}
+
+a = multiplier(<$3>)
+b = multiplier(b = <$4>, a = <$3>)
+```
+
+Les arguments positionnels doivent précéder les arguments nommés. Les valeurs
+par défaut sont évaluées dans la portée de la fonction, après les paramètres
+précédents.
 
 ## 6. Objets et types personnalisés
 
