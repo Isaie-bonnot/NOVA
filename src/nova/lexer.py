@@ -1,0 +1,108 @@
+"""Lexical analysis for the first NOVA bootstrap prototype.
+
+This first version intentionally supports only assignments and typed literals.
+The grammar will grow as the language specification becomes more precise.
+"""
+from dataclasses import dataclass
+from enum import Enum, auto
+
+
+class TokenKind(Enum):
+    IDENTIFIER = auto()
+    EQUALS = auto()
+    TEXT = auto()
+    NUMBER = auto()
+    NEWLINE = auto()
+    EOF = auto()
+
+
+@dataclass(frozen=True)
+class Token:
+    kind: TokenKind
+    value: str
+    line: int
+    column: int
+
+
+class LexerError(ValueError):
+    """Raised when source text contains an unknown character sequence."""
+
+
+class Lexer:
+    def __init__(self, source: str) -> None:
+        self.source = source
+
+    def tokenize(self) -> list[Token]:
+        tokens: list[Token] = []
+        lines = self.source.splitlines()
+
+        for line_number, line in enumerate(lines, start=1):
+            tokens.extend(self._tokenize_line(line, line_number))
+            tokens.append(Token(TokenKind.NEWLINE, "\\n", line_number, len(line) + 1))
+
+        tokens.append(Token(TokenKind.EOF, "", len(lines) + 1, 1))
+        return tokens
+
+    def _tokenize_line(self, line: str, line_number: int) -> list[Token]:
+        tokens: list[Token] = []
+        index = 0
+
+        while index < len(line):
+            character = line[index]
+
+            if character.isspace():
+                index += 1
+                continue
+
+            if character == "=":
+                tokens.append(Token(TokenKind.EQUALS, character, line_number, index + 1))
+                index += 1
+                continue
+
+            if character == "<":
+                token, index = self._read_typed_literal(line, index, line_number)
+                tokens.append(token)
+                continue
+
+            if character.isalpha() or character == "_":
+                start = index
+                while index < len(line) and (line[index].isalnum() or line[index] == "_"):
+                    index += 1
+                tokens.append(Token(TokenKind.IDENTIFIER, line[start:index], line_number, start + 1))
+                continue
+
+            raise LexerError(
+                f"Caractère inattendu {character!r} "
+                f"à la ligne {line_number}, colonne {index + 1}."
+            )
+
+        return tokens
+
+    def _read_typed_literal(
+        self, line: str, start: int, line_number: int
+    ) -> tuple[Token, int]:
+        closing = line.find(">", start + 1)
+        if closing == -1:
+            raise LexerError(
+                f"Littéral non terminé à la ligne {line_number}, colonne {start + 1}."
+            )
+
+        literal = line[start + 1:closing]
+        if not literal or literal[0] not in "@$":
+            raise LexerError(
+                f"Un littéral doit commencer par @ ou $ "
+                f"(ligne {line_number}, colonne {start + 1})."
+            )
+
+        value = literal[1:]
+        if literal[0] == "@":
+            return Token(TokenKind.TEXT, value, line_number, start + 1), closing + 1
+
+        try:
+            number = float(value) if "." in value else int(value)
+        except ValueError as error:
+            raise LexerError(
+                f"Nombre invalide {value!r} à la ligne {line_number}."
+            ) from error
+
+        return Token(TokenKind.NUMBER, str(number), line_number, start + 1), closing + 1
