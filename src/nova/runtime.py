@@ -5,6 +5,8 @@ from .parser import (
     BooleanLiteral,
     Expression,
     IfStatement,
+    RepeatStatement,
+    WhileStatement,
     NumberLiteral,
     Statement,
     TextLiteral,
@@ -18,6 +20,7 @@ class RuntimeErrorNOVA(ValueError):
 
 
 Value = str | int | float | bool
+MAX_LOOP_ITERATIONS = 100_000
 
 
 class Runtime:
@@ -26,6 +29,30 @@ class Runtime:
 
     def execute(self, statements: list[Statement]) -> dict[str, Value]:
         for statement in statements:
+            if isinstance(statement, RepeatStatement):
+                count = self._evaluate(statement.count)
+                if isinstance(count, bool) or not isinstance(count, int) or count < 0:
+                    raise RuntimeErrorNOVA(\"Le nombre de répétitions doit être un entier positif ou nul.\")
+                if count > MAX_LOOP_ITERATIONS:
+                    raise RuntimeErrorNOVA(\"La boucle dépasse la limite de sécurité du prototype.\")
+                for _ in range(count):
+                    self.execute(statement.body)
+                continue
+
+            if isinstance(statement, WhileStatement):
+                iterations = 0
+                while True:
+                    condition = self._evaluate(statement.condition)
+                    if not isinstance(condition, bool):
+                        raise RuntimeErrorNOVA(\"La condition de 'while' doit être booléenne.\")
+                    if not condition:
+                        break
+                    if iterations >= MAX_LOOP_ITERATIONS:
+                        raise RuntimeErrorNOVA(\"La boucle dépasse la limite de sécurité du prototype.\")
+                    self.execute(statement.body)
+                    iterations += 1
+                continue
+
             if isinstance(statement, IfStatement):
                 condition = self._evaluate(statement.condition)
                 if not isinstance(condition, bool):
