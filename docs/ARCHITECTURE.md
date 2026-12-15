@@ -95,6 +95,12 @@ visiter chaque élément d'une liste. `break` quitte la boucle courante et
 dans les boucles `times` et `while`. Les boucles de parcours ont une limite de
 100 000 itérations dans ce prototype.
 
+Les constantes utilisent `const nom = valeur` et ne peuvent pas être
+réaffectées ni supprimées. Dans une fonction, `global nom` autorise explicitement
+la modification ou la suppression d'une variable globale. `delete nom` supprime
+une variable de la portée correspondante ; une fonction doit déclarer `global`
+avant de supprimer une variable globale.
+
 Les objets, les imports, la compilation native et la machine virtuelle restent
 à implémenter par étapes.
 
