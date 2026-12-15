@@ -25,6 +25,17 @@ class VariableReference:
 
 
 @dataclass(frozen=True)
+class ListLiteral:
+    elements: list["Expression"]
+
+
+@dataclass(frozen=True)
+class IndexExpression:
+    collection: "Expression"
+    index: "Expression"
+
+
+@dataclass(frozen=True)
 class CallExpression:
     name: str
     arguments: list["Expression"]
@@ -43,7 +54,7 @@ class BinaryExpression:
     right: "Expression"
 
 
-Expression = BooleanLiteral | NumberLiteral | TextLiteral | VariableReference | CallExpression | UnaryExpression | BinaryExpression
+Expression = BooleanLiteral | NumberLiteral | TextLiteral | VariableReference | ListLiteral | IndexExpression | CallExpression | UnaryExpression | BinaryExpression
 
 
 @dataclass(frozen=True)
@@ -101,7 +112,14 @@ class ExpressionStatement:
     expression: Expression
 
 
-Statement = Assignment | IfStatement | RepeatStatement | WhileStatement | FunctionDeclaration | ResultStatement | ExpressionStatement
+@dataclass(frozen=True)
+class AddElementStatement:
+    name: str
+    values: list[Expression]
+    line: int
+
+
+Statement = Assignment | IfStatement | RepeatStatement | WhileStatement | FunctionDeclaration | ResultStatement | ExpressionStatement | AddElementStatement
 
 
 class ParserError(ValueError):
@@ -137,6 +155,11 @@ class Parser:
                 statements.append(self._parse_result())
             elif (
                 kind is TokenKind.IDENTIFIER
+                and self.tokens[self.position + 1].kind is TokenKind.LEFT_BRACE
+            ):
+                statements.append(self._parse_add_elements())
+            elif (
+                kind is TokenKind.IDENTIFIER
                 and self.tokens[self.position + 1].kind is TokenKind.LEFT_PAREN
             ):
                 expression = self._parse_expression()
@@ -154,6 +177,48 @@ class Parser:
                 statements.append(self._parse_assignment())
 
         return statements
+
+    def _parse_add_elements(self) -> AddElementStatement:
+        name = self._expect(TokenKind.IDENTIFIER, "Nom de liste attendu.")
+        self._expect(TokenKind.LEFT_BRACE, "Accolade ouvrante attendue après le nom de liste.")
+        self._skip_newlines()
+        values: list[Expression] = []
+
+        while self._current().kind is not TokenKind.RIGHT_BRACE:
+            self._expect(TokenKind.ADD, "Mot-clé 'add' attendu dans le bloc de liste.")
+            self._expect(TokenKind.EQUALS, "Signe '=' attendu après 'add'.")
+            values.append(self._parse_expression())
+            if self._current().kind is TokenKind.NEWLINE:
+                self._skip_newlines()
+            elif self._current().kind is not TokenKind.RIGHT_BRACE:
+                token = self._current()
+                raise ParserError(
+                    f"Fin de ligne attendue à la ligne {token.line}, colonne {token.column}."
+                )
+
+        self._expect(TokenKind.RIGHT_BRACE, "Accolade fermante attendue après le bloc de liste.")
+        return AddElementStatement(name.value, values, name.line)
+
+    def _parse_list_literal(self) -> ListLiteral:
+        self._expect(TokenKind.LIST, "Mot-clé 'list' attendu.")
+        self._expect(TokenKind.LEFT_BRACE, "Accolade ouvrante attendue après 'list'.")
+        self._skip_newlines()
+        elements: list[Expression] = []
+
+        while self._current().kind is not TokenKind.RIGHT_BRACE:
+            elements.append(self._parse_expression())
+            if self._match(TokenKind.COMMA):
+                self._skip_newlines()
+            elif self._current().kind is TokenKind.NEWLINE:
+                self._skip_newlines()
+            elif self._current().kind is not TokenKind.RIGHT_BRACE:
+                token = self._current()
+                raise ParserError(
+                    f"Virgule ou fin de ligne attendue à la ligne {token.line}, colonne {token.column}."
+                )
+
+        self._expect(TokenKind.RIGHT_BRACE, "Accolade fermante attendue après les éléments de liste.")
+        return ListLiteral(elements)
 
     def _parse_function(self) -> FunctionDeclaration:
         keyword = self._expect(TokenKind.FN, "Mot-clé 'fn' attendu.")
@@ -305,6 +370,8 @@ class Parser:
 
     def _parse_primary(self) -> Expression:
         token = self._current()
+        if token.kind is TokenKind.LIST:
+            return self._parse_list_literal()
         if token.kind is TokenKind.IDENTIFIER and token.value in ("true", "false"):
             self.position += 1
             return BooleanLiteral(token.value == "true")
@@ -314,6 +381,10 @@ class Parser:
         if self._match(TokenKind.TEXT):
             return TextLiteral(token.value)
         if self._match(TokenKind.IDENTIFIER):
+            if self._match(TokenKind.LEFT_BRACE):
+                index = self._parse_expression()
+                self._expect(TokenKind.RIGHT_BRACE, "Accolade fermante attendue après l'index.")
+                return IndexExpression(VariableReference(token.value), index)
             if self._match(TokenKind.LEFT_PAREN):
                 arguments: list[Expression] = []
                 if self._current().kind is not TokenKind.RIGHT_PAREN:
