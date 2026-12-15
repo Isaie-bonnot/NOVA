@@ -50,14 +50,14 @@ class Assignment:
 @dataclass(frozen=True)
 class RepeatStatement:
     count: Expression
-    body: list[\"Statement\"]
+    body: list["Statement"]
     line: int
 
 
 @dataclass(frozen=True)
 class WhileStatement:
     condition: Expression
-    body: list[\"Statement\"]
+    body: list["Statement"]
     line: int
 
 
@@ -102,22 +102,22 @@ class Parser:
         return statements
 
     def _parse_times(self) -> RepeatStatement:
-        keyword = self._expect(TokenKind.TIMES, \"Mot-clé 'times' attendu.\")
+        keyword = self._expect(TokenKind.TIMES, "Mot-clé 'times' attendu.")
         count = self._parse_expression()
-        body = self._parse_block(\"après 'times'\")
+        body = self._parse_block("après 'times'")
         return RepeatStatement(count, body, keyword.line)
 
     def _parse_while(self) -> WhileStatement:
-        keyword = self._expect(TokenKind.WHILE, \"Mot-clé 'while' attendu.\")
+        keyword = self._expect(TokenKind.WHILE, "Mot-clé 'while' attendu.")
         condition = self._parse_expression()
-        body = self._parse_block(\"après 'while'\")
+        body = self._parse_block("après 'while'")
         return WhileStatement(condition, body, keyword.line)
 
     def _parse_block(self, context: str) -> list[Statement]:
-        self._expect(TokenKind.LEFT_BRACE, f\"Accolade ouvrante '{{' attendue {context}.\")
+        self._expect(TokenKind.LEFT_BRACE, f"Accolade ouvrante '{{' attendue {context}.")
         self._skip_newlines()
         body = self._parse_statements(TokenKind.RIGHT_BRACE)
-        self._expect(TokenKind.RIGHT_BRACE, \"Accolade fermante '}' attendue.\")
+        self._expect(TokenKind.RIGHT_BRACE, "Accolade fermante '}' attendue.")
         return body
 
     def _parse_if(self) -> IfStatement:
