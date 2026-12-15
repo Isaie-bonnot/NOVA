@@ -2,6 +2,7 @@
 from dataclasses import dataclass
 
 from .parser import (
+    AddElementStatement,
     Assignment,
     BinaryExpression,
     BooleanLiteral,
@@ -10,6 +11,8 @@ from .parser import (
     ExpressionStatement,
     FunctionDeclaration,
     IfStatement,
+    IndexExpression,
+    ListLiteral,
     NumberLiteral,
     RepeatStatement,
     ResultStatement,
@@ -25,7 +28,7 @@ class RuntimeErrorNOVA(ValueError):
     """Raised when a NOVA instruction cannot be executed."""
 
 
-Value = str | int | float | bool | None
+Value = str | int | float | bool | list["Value"] | None
 MAX_LOOP_ITERATIONS = 100_000
 MAX_CALL_DEPTH = 200
 
@@ -69,6 +72,20 @@ class Runtime:
 
             if isinstance(statement, ExpressionStatement):
                 self._evaluate(statement.expression)
+                continue
+
+            if isinstance(statement, AddElementStatement):
+                scope = self._find_scope(statement.name)
+                if scope is None:
+                    raise RuntimeErrorNOVA(f"Liste inconnue : '{statement.name}'.")
+                collection = scope[statement.name]
+                if not isinstance(collection, list):
+                    raise RuntimeErrorNOVA(f"'{statement.name}' n'est pas une liste.")
+                for expression in statement.values:
+                    value = self._evaluate(expression)
+                    if value is None:
+                        raise RuntimeErrorNOVA("Une liste ne peut pas contenir de valeur Nothing.")
+                    collection.append(value)
                 continue
 
             if isinstance(statement, ResultStatement):
@@ -155,6 +172,21 @@ class Runtime:
             return expression.value
         if isinstance(expression, TextLiteral):
             return expression.value
+        if isinstance(expression, ListLiteral):
+            values = [self._evaluate(element) for element in expression.elements]
+            if any(value is None for value in values):
+                raise RuntimeErrorNOVA("Une liste ne peut pas contenir de valeur Nothing.")
+            return values
+        if isinstance(expression, IndexExpression):
+            collection = self._evaluate(expression.collection)
+            index = self._evaluate(expression.index)
+            if not isinstance(collection, list):
+                raise RuntimeErrorNOVA("L'indexation attend une liste.")
+            if isinstance(index, bool) or not isinstance(index, int):
+                raise RuntimeErrorNOVA("L'index d'une liste doit être un entier.")
+            if index < 0 or index >= len(collection):
+                raise RuntimeErrorNOVA(f"Index de liste hors limites : {index}.")
+            return collection[index]
         if isinstance(expression, VariableReference):
             scope = self._find_scope(expression.name)
             if scope is None:

@@ -9,6 +9,7 @@ class TokenKind(Enum):
     EQUAL_EQUAL = auto()
     TEXT = auto()
     NUMBER = auto()
+    INDEX_NUMBER = auto()
     TYPE_NUMBER = auto()
     TYPE_TEXT = auto()
     COLON = auto()
@@ -29,6 +30,8 @@ class TokenKind(Enum):
     FN = auto()
     RETURNS = auto()
     RESULT = auto()
+    LIST = auto()
+    ADD = auto()
     LEFT_BRACE = auto()
     RIGHT_BRACE = auto()
     NEWLINE = auto()
@@ -141,6 +144,15 @@ class Lexer:
                 index += 2
                 continue
 
+            if character.isdigit():
+                start = index
+                while index < len(line) and line[index].isdigit():
+                    index += 1
+                tokens.append(
+                    Token(TokenKind.INDEX_NUMBER, line[start:index], line_number, start + 1)
+                )
+                continue
+
             if character in symbols:
                 tokens.append(Token(symbols[character], character, line_number, index + 1))
                 index += 1
@@ -173,6 +185,8 @@ class Lexer:
                     "fn": TokenKind.FN,
                     "returns": TokenKind.RETURNS,
                     "result": TokenKind.RESULT,
+                    "list": TokenKind.LIST,
+                    "add": TokenKind.ADD,
                 }
                 tokens.append(Token(keywords.get(word, TokenKind.IDENTIFIER), word, line_number, start + 1))
                 continue

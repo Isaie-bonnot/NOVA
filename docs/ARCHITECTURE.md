@@ -83,6 +83,12 @@ valeur de retour, appelée comme instruction autonome.
 L'opérateur `==` compare les valeurs de même type. La comparaison d'identité
 `===` n'est pas encore implémentée.
 
+Les listes sont disponibles avec le littéral `list { ... }`, l'accès par
+index `nombres{0}` et l'ajout via un bloc `nombres { add = ... }`. Le prototype
+autorise provisoirement les listes hétérogènes, car la syntaxe des types de listes
+n'est pas encore définie. Les index doivent être des entiers positifs ou nuls et
+rester dans les limites de la liste.
+
 Les objets, les imports, la compilation native et la machine virtuelle restent
 à implémenter par étapes.
 

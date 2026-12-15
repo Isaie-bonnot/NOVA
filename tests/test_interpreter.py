@@ -114,6 +114,48 @@ fn carre(n: $) returns $ {
         result = self.run_source(source)
         self.assertEqual(result["sortie"], 16)
 
+    def test_list_literal_and_indexing(self):
+        source = """nombres = list { <$2>, <$4>, <$6> }
+premier = nombres{0}
+dernier = nombres{2}"""
+        result = self.run_source(source)
+        self.assertEqual(result["nombres"], [2, 4, 6])
+        self.assertEqual(result["premier"], 2)
+        self.assertEqual(result["dernier"], 6)
+
+    def test_list_add_block(self):
+        source = """nombres = list { <$1>, <$2> }
+nombres {
+    add = <$3>
+    add = <$4>
+}
+dernier = nombres{3}"""
+        result = self.run_source(source)
+        self.assertEqual(result["nombres"], [1, 2, 3, 4])
+        self.assertEqual(result["dernier"], 4)
+
+    def test_heterogeneous_list_is_supported_in_bootstrap(self):
+        result = self.run_source("valeurs = list { <$1>, <@deux>, true }")
+        self.assertEqual(result["valeurs"], [1, "deux", True])
+
+    def test_empty_list(self):
+        result = self.run_source("valeurs = list {}")
+        self.assertEqual(result["valeurs"], [])
+
+    def test_list_index_must_be_integer(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "doit être un entier"):
+            self.run_source("valeurs = list { <$1> }\nitem = valeurs{true}")
+
+    def test_list_index_must_be_in_range(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "hors limites"):
+            self.run_source("valeurs = list { <$1> }\nitem = valeurs{2}")
+
+    def test_add_requires_existing_list(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Liste inconnue"):
+            self.run_source("""manquante {
+    add = <$1>
+}""")
+
     def test_boolean_literals(self):
         result = self.run_source("actif = true\narchive = false")
         self.assertIs(result["actif"], True)
