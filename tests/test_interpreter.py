@@ -87,7 +87,9 @@ while continuer {
 
     def test_while_condition_must_be_boolean(self):
         with self.assertRaisesRegex(RuntimeErrorNOVA, "while.*booléenne"):
-            self.run_source("while <$1> {\\n    valeur = <$1>\\n}")
+            self.run_source("""while <$1> {
+    valeur = <$1>
+}""")
 
     def test_text_and_number_assignments(self):
         result = self.run_source("nom = <@NOVA>\nage = <$14>")
