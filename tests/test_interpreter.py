@@ -39,6 +39,10 @@ class InterpreterTests(unittest.TestCase):
         result = self.run_source("# commentaire #\nvaleur = <$7>")
         self.assertEqual(result["valeur"], 7)
 
+    def test_comment_marker_inside_text_literal(self):
+        result = self.run_source("message = <@hello # NOVA #>")
+        self.assertEqual(result["message"], "hello # NOVA #")
+
     def test_multiline_comment(self):
         result = self.run_source("#! début\ncommentaire\nfin !#\nvaleur = <$8>")
         self.assertEqual(result["valeur"], 8)
