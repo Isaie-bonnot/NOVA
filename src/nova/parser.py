@@ -381,8 +381,19 @@ class Parser:
         if self._match(TokenKind.TEXT):
             return TextLiteral(token.value)
         if self._match(TokenKind.IDENTIFIER):
-            if self._match(TokenKind.LEFT_BRACE):
-                index = self._parse_expression()
+            if (
+                self._current().kind is TokenKind.LEFT_BRACE
+                and self.tokens[self.position + 1].kind in (
+                    TokenKind.INDEX_NUMBER, TokenKind.NUMBER, TokenKind.IDENTIFIER
+                )
+            ):
+                self.position += 1
+                if self._current().kind is TokenKind.INDEX_NUMBER:
+                    index_token = self._current()
+                    self.position += 1
+                    index = NumberLiteral(int(index_token.value))
+                else:
+                    index = self._parse_expression()
                 self._expect(TokenKind.RIGHT_BRACE, "Accolade fermante attendue après l'index.")
                 return IndexExpression(VariableReference(token.value), index)
             if self._match(TokenKind.LEFT_PAREN):
