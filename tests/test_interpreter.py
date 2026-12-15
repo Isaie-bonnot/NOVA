@@ -25,6 +25,22 @@ class InterpreterTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeErrorNOVA, "booléens"):
             self.run_source("resultat = true and <$1>")
 
+    def test_if_executes_true_branch(self):
+        result = self.run_source("if true {\n    choix = <@oui>\n} else {\n    choix = <@non>\n}")
+        self.assertEqual(result[\"choix\"], \"oui\")
+
+    def test_else_executes_false_branch(self):
+        result = self.run_source("if false {\n    choix = <@oui>\n} else {\n    choix = <@non>\n}")
+        self.assertEqual(result[\"choix\"], \"non\")
+
+    def test_if_condition_must_be_boolean(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, \"doit être booléenne\"):
+            self.run_source("if <$1> {\n    valeur = <$2>\n}")
+
+    def test_nested_if(self):
+        result = self.run_source("if true {\n    if false {\n        valeur = <$1>\n    } else {\n        valeur = <$2>\n    }\n}")
+        self.assertEqual(result[\"valeur\"], 2)
+
     def test_text_and_number_assignments(self):
         result = self.run_source("nom = <@NOVA>\nage = <$14>")
         self.assertEqual(result["nom"], "NOVA")
