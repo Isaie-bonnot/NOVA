@@ -23,6 +23,22 @@ class InterpreterTests(unittest.TestCase):
     def test_empty_source(self):
         self.assertEqual(self.run_source(""), {})
 
+    def test_arithmetic_and_precedence(self):
+        result = self.run_source("total = <$2> + <$3> * <$4>")
+        self.assertEqual(result["total"], 14)
+
+    def test_parentheses_override_precedence(self):
+        result = self.run_source("total = (<$2> + <$3>) * <$4>")
+        self.assertEqual(result["total"], 20)
+
+    def test_unary_minus(self):
+        result = self.run_source("temperature = -<$5>")
+        self.assertEqual(result["temperature"], -5)
+
+    def test_division_by_zero(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Division par zéro"):
+            self.run_source("resultat = <$10> / <$0>")
+
 
 if __name__ == "__main__":
     unittest.main()
