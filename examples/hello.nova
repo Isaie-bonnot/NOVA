@@ -1,0 +1,8 @@
+# Premier programme exécutable en NOVA #
+message = <@Bonjour depuis NOVA !>
+print(message)
+
+base = <$6>
+facteur = <$7>
+resultat = base * facteur
+print(resultat)
