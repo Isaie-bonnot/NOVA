@@ -221,3 +221,22 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# C / C++ build artifacts
+*.o
+*.obj
+*.a
+*.lib
+*.dll
+*.exe
+*.out
+*.dylib
+*.pdb
+*.ilk
+*.dSYM/
+
+# CMake generated files
+CMakeFiles/
+CMakeCache.txt
+cmake_install.cmake
+compile_commands.json
