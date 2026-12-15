@@ -70,6 +70,15 @@ class Lexer:
                     inside_block_comment = False
                 continue
 
+            # Comment markers inside a typed literal are ordinary text.
+            if line[index] == "<":
+                closing_literal = line.find(">", index + 1)
+                if closing_literal == -1:
+                    index = len(line)
+                else:
+                    index = closing_literal + 1
+                continue
+
             if line.startswith("#!", index):
                 inside_block_comment = True
                 characters[index] = " "
