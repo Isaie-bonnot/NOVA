@@ -11,6 +11,73 @@ class InterpreterTests(unittest.TestCase):
         statements = Parser(tokens).parse()
         return Runtime().execute(statements)
 
+
+    def test_function_returns_number(self):
+        source = """fn additionner(a: $, b: $) returns $ {
+    result a + b
+}
+total = additionner(<$4>, <$6>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["total"], 10)
+
+    def test_function_parameters_are_locally_scoped(self):
+        source = """valeur = <$100>
+fn doubler(valeur: $) returns $ {
+    result valeur * <$2>
+}
+sortie = doubler(<$7>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["valeur"], 100)
+        self.assertEqual(result["sortie"], 14)
+
+    def test_function_rejects_wrong_argument_type(self):
+        source = """fn doubler(n: $) returns $ {
+    result n * <$2>
+}
+sortie = doubler(<@sept>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Type incorrect"):
+            self.run_source(source)
+
+    def test_function_rejects_wrong_return_type(self):
+        source = """fn nom() returns @ {
+    result <$42>
+}
+sortie = nom()"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Type incorrect"):
+            self.run_source(source)
+
+    def test_function_requires_result_when_value_is_declared(self):
+        source = """fn rien() returns $ {
+    valeur = <$1>
+}
+sortie = rien()"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "doit renvoyer"):
+            self.run_source(source)
+
+    def test_nothing_function_can_be_called_as_statement(self):
+        source = """fn initialiser() returns Nothing {
+    valeur = <$8>
+}
+initialiser()"""
+        result = self.run_source(source)
+        self.assertEqual(result, {})
+
+    def test_function_argument_count_is_checked(self):
+        source = """fn additionner(a: $, b: $) returns $ {
+    result a + b
+}
+sortie = additionner(<$1>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "attend 2 argument"):
+            self.run_source(source)
+
+    def test_functions_can_be_called_before_their_declaration(self):
+        source = """sortie = carre(<$4>)
+fn carre(n: $) returns $ {
+    result n * n
+}"""
+        result = self.run_source(source)
+        self.assertEqual(result["sortie"], 16)
+
     def test_boolean_literals(self):
         result = self.run_source("actif = true\narchive = false")
         self.assertIs(result["actif"], True)
