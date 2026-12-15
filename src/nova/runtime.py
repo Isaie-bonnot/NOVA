@@ -37,6 +37,12 @@ class RuntimeErrorNOVA(ValueError):
     """Raised when a NOVA instruction cannot be executed."""
 
 
+@dataclass
+class ObjectValue:
+    type_name: str
+    properties: dict[str, "Value"]
+
+
 Value = str | int | float | bool | list["Value"] | ObjectValue | None
 MAX_LOOP_ITERATIONS = 100_000
 MAX_CALL_DEPTH = 200
@@ -45,12 +51,6 @@ MAX_CALL_DEPTH = 200
 @dataclass
 class Function:
     declaration: FunctionDeclaration
-
-
-@dataclass
-class ObjectValue:
-    type_name: str
-    properties: dict[str, "Value"]
 
 
 class _ReturnSignal(Exception):
