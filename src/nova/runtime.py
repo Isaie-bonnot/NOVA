@@ -605,8 +605,25 @@ class Runtime:
         if not matches:
             if shape_matched:
                 raise RuntimeErrorNOVA(
-                    f"Aucune surcharge de '{call.name}' ne correspond aux types des arguments."
+                    f"Type incorrect pour les arguments de '{call.name}'."
                 )
+            if all(name is None for name, _ in evaluated_arguments):
+                minimum_required = min(
+                    sum(parameter.default_value is None for parameter in item.declaration.parameters)
+                    for item in overloads
+                )
+                maximum_allowed = max(
+                    len(item.declaration.parameters) for item in overloads
+                )
+                received = len(evaluated_arguments)
+                if received < minimum_required:
+                    raise RuntimeErrorNOVA(
+                        f"'{call.name}' attend {minimum_required} argument(s), {received} reçu(s)."
+                    )
+                if received > maximum_allowed:
+                    raise RuntimeErrorNOVA(
+                        f"'{call.name}' accepte au maximum {maximum_allowed} argument(s), {received} reçu(s)."
+                    )
             raise RuntimeErrorNOVA(
                 f"Arguments invalides pour '{call.name}' : noms, nombre ou valeurs manquantes."
             )
