@@ -1,0 +1,28 @@
+import unittest
+
+from nova.lexer import Lexer
+from nova.parser import Parser
+from nova.runtime import Runtime, RuntimeErrorNOVA
+
+
+class InterpreterTests(unittest.TestCase):
+    def run_source(self, source: str):
+        tokens = Lexer(source).tokenize()
+        statements = Parser(tokens).parse()
+        return Runtime().execute(statements)
+
+    def test_text_and_number_assignments(self):
+        result = self.run_source("nom = <@NOVA>\\nage = <$14>")
+        self.assertEqual(result["nom"], "NOVA")
+        self.assertEqual(result["age"], 14)
+
+    def test_variable_type_cannot_change(self):
+        with self.assertRaises(RuntimeErrorNOVA):
+            self.run_source("score = <$10>\\nscore = <@dix>")
+
+    def test_empty_source(self):
+        self.assertEqual(self.run_source(""), {})
+
+
+if __name__ == "__main__":
+    unittest.main()
