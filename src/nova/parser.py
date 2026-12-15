@@ -234,7 +234,7 @@ class Parser:
                 kind is TokenKind.IDENTIFIER
                 and self.tokens[self.position + 1].kind is TokenKind.LEFT_BRACE
             ):
-                if self.tokens[self.position + 2].kind is TokenKind.ADD:
+                if self._is_add_block_ahead():
                     statements.append(self._parse_add_elements())
                 else:
                     statements.append(self._parse_object_mutation())
@@ -309,6 +309,12 @@ class Parser:
         if kind is TokenKind.BREAK:
             return BreakStatement(token.line)
         return SkipStatement(token.line)
+
+    def _is_add_block_ahead(self) -> bool:
+        lookahead = self.position + 2
+        while self.tokens[lookahead].kind is TokenKind.NEWLINE:
+            lookahead += 1
+        return self.tokens[lookahead].kind is TokenKind.ADD
 
     def _parse_add_elements(self) -> AddElementStatement:
         name = self._expect(TokenKind.IDENTIFIER, "Nom de liste attendu.")
