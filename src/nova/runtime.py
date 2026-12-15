@@ -3,6 +3,9 @@ from dataclasses import dataclass
 
 from .parser import (
     AddElementStatement,
+    ObjectLiteral,
+    ObjectMutationStatement,
+    TypeDeclaration,
     Assignment,
     BreakStatement,
     ConstantDeclaration,
@@ -34,7 +37,7 @@ class RuntimeErrorNOVA(ValueError):
     """Raised when a NOVA instruction cannot be executed."""
 
 
-Value = str | int | float | bool | list["Value"] | None
+Value = str | int | float | bool | list["Value"] | ObjectValue | None
 MAX_LOOP_ITERATIONS = 100_000
 MAX_CALL_DEPTH = 200
 
@@ -42,6 +45,12 @@ MAX_CALL_DEPTH = 200
 @dataclass
 class Function:
     declaration: FunctionDeclaration
+
+
+@dataclass
+class ObjectValue:
+    type_name: str
+    properties: dict[str, "Value"]
 
 
 class _ReturnSignal(Exception):
@@ -61,6 +70,7 @@ class Runtime:
     def __init__(self) -> None:
         self.variables: dict[str, Value] = {}
         self.functions: dict[str, Function] = {}
+        self.types: dict[str, TypeDeclaration] = {}
         self._scopes: list[dict[str, Value]] = []
         self._call_depth = 0
         self._loop_depth = 0
@@ -71,6 +81,21 @@ class Runtime:
     def execute(self, statements: list[Statement]) -> dict[str, Value]:
         # Register functions before running top-level statements.
         for statement in statements:
+            if isinstance(statement, TypeDeclaration):
+                if statement.name in self.types:
+                    raise RuntimeErrorNOVA(f"Type déjà déclaré : '{statement.name}'.")
+                self.types[statement.name] = statement
+
+        for declaration in self.types.values():
+            for property_declaration in declaration.properties:
+                value_type = property_declaration.value_type
+                if value_type not in ("$", "@") and value_type not in self.types:
+                    raise RuntimeErrorNOVA(
+                        f"Type inconnu '{value_type}' pour la propriété "
+                        f"'{property_declaration.name}'."
+                    )
+
+        for statement in statements:
             if isinstance(statement, FunctionDeclaration):
                 if statement.name in self.functions:
                     raise RuntimeErrorNOVA(f"Fonction déjà déclarée : '{statement.name}'.")
@@ -78,18 +103,46 @@ class Runtime:
 
         executable = [
             statement for statement in statements
-            if not isinstance(statement, FunctionDeclaration)
+            if not isinstance(statement, (FunctionDeclaration, TypeDeclaration))
         ]
         self._execute_statements(executable)
         return self.variables
 
     def _execute_statements(self, statements: list[Statement]) -> None:
         for statement in statements:
-            if isinstance(statement, FunctionDeclaration):
-                raise RuntimeErrorNOVA("Les fonctions doivent être déclarées au niveau principal.")
+            if isinstance(statement, (FunctionDeclaration, TypeDeclaration)):
+                raise RuntimeErrorNOVA(
+                    "Les fonctions et les types doivent être déclarés au niveau principal."
+                )
 
             if isinstance(statement, ExpressionStatement):
                 self._evaluate(statement.expression)
+                continue
+
+            if isinstance(statement, ObjectMutationStatement):
+                scope = self._find_scope(statement.name)
+                if scope is None:
+                    raise RuntimeErrorNOVA(f"Objet inconnu : '{statement.name}'.")
+                instance = scope[statement.name]
+                if not isinstance(instance, ObjectValue):
+                    raise RuntimeErrorNOVA(f"'{statement.name}' n'est pas un objet.")
+                declaration = self.types[instance.type_name]
+                allowed = {item.name: item.value_type for item in declaration.properties}
+                seen: set[str] = set()
+                for property_name, expression in statement.properties:
+                    if property_name in seen:
+                        raise RuntimeErrorNOVA(f"Propriété modifiée deux fois : '{property_name}'.")
+                    seen.add(property_name)
+                    if property_name not in allowed:
+                        raise RuntimeErrorNOVA(
+                            f"Propriété inconnue '{property_name}' pour le type '{instance.type_name}'."
+                        )
+                    value = self._evaluate(expression)
+                    self._check_type(
+                        value, allowed[property_name],
+                        f"propriété '{property_name}' de '{statement.name}'"
+                    )
+                    instance.properties[property_name] = value
                 continue
 
             if isinstance(statement, AddElementStatement):
@@ -331,6 +384,32 @@ class Runtime:
             if any(value is None for value in values):
                 raise RuntimeErrorNOVA("Une liste ne peut pas contenir de valeur Nothing.")
             return values
+        if isinstance(expression, ObjectLiteral):
+            declaration = self.types.get(expression.type_name)
+            if declaration is None:
+                raise RuntimeErrorNOVA(f"Type inconnu : '{expression.type_name}'.")
+            expected = {item.name: item.value_type for item in declaration.properties}
+            properties: dict[str, Value] = {}
+            for property_name, property_expression in expression.properties:
+                if property_name in properties:
+                    raise RuntimeErrorNOVA(f"Propriété fournie deux fois : '{property_name}'.")
+                if property_name not in expected:
+                    raise RuntimeErrorNOVA(
+                        f"Propriété inconnue '{property_name}' pour le type '{expression.type_name}'."
+                    )
+                value = self._evaluate(property_expression)
+                self._check_type(
+                    value, expected[property_name],
+                    f"propriété '{property_name}' de '{expression.type_name}'"
+                )
+                properties[property_name] = value
+            missing = set(expected) - set(properties)
+            if missing:
+                missing_names = ", ".join(sorted(missing))
+                raise RuntimeErrorNOVA(
+                    f"Propriété(s) obligatoire(s) manquante(s) pour '{expression.type_name}' : {missing_names}."
+                )
+            return ObjectValue(expression.type_name, properties)
         if isinstance(expression, IndexExpression):
             collection = self._evaluate(expression.collection)
             index = self._evaluate(expression.index)
@@ -347,6 +426,8 @@ class Runtime:
                 raise RuntimeErrorNOVA(f"Variable inconnue : '{expression.name}'.")
             return scope[expression.name]
         if isinstance(expression, CallExpression):
+            if expression.name == "get":
+                return self._get_property(expression)
             return self._call_function(expression)
         if isinstance(expression, UnaryExpression):
             value = self._evaluate(expression.operand)
@@ -381,6 +462,11 @@ class Runtime:
             if expression.operator == "==":
                 right = self._evaluate(expression.right)
                 return type(left) is type(right) and left == right
+            if expression.operator == "===":
+                right = self._evaluate(expression.right)
+                if not isinstance(left, ObjectValue) or not isinstance(right, ObjectValue):
+                    raise RuntimeErrorNOVA("L'opérateur '===' attend deux objets.")
+                return left is right
 
             right = self._evaluate(expression.right)
             if (
@@ -404,6 +490,21 @@ class Runtime:
                 return left / right
 
         raise RuntimeErrorNOVA("Expression inconnue dans le moteur NOVA.")
+
+    def _get_property(self, call: CallExpression) -> Value:
+        if len(call.arguments) != 2:
+            raise RuntimeErrorNOVA("'get' attend exactement deux arguments : objet et nom de propriété.")
+        instance = self._evaluate(call.arguments[0])
+        property_name = self._evaluate(call.arguments[1])
+        if not isinstance(instance, ObjectValue):
+            raise RuntimeErrorNOVA("Le premier argument de 'get' doit être un objet.")
+        if not isinstance(property_name, str):
+            raise RuntimeErrorNOVA("Le nom de propriété donné à 'get' doit être du texte.")
+        if property_name not in instance.properties:
+            raise RuntimeErrorNOVA(
+                f"Propriété inconnue '{property_name}' pour le type '{instance.type_name}'."
+            )
+        return instance.properties[property_name]
 
     def _call_function(self, call: CallExpression) -> Value:
         function = self.functions.get(call.name)
@@ -458,12 +559,13 @@ class Runtime:
         self._check_type(result, declaration.return_type, f"résultat de '{call.name}'")
         return result
 
-    @staticmethod
-    def _check_type(value: Value, expected: str, context: str) -> None:
+    def _check_type(self, value: Value, expected: str, context: str) -> None:
         if expected == "$":
             valid = isinstance(value, (int, float)) and not isinstance(value, bool)
         elif expected == "@":
             valid = isinstance(value, str)
+        elif expected in self.types:
+            valid = isinstance(value, ObjectValue) and value.type_name == expected
         else:
             valid = False
         if not valid:
