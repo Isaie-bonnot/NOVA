@@ -35,6 +35,14 @@ class InterpreterTests(unittest.TestCase):
         result = self.run_source("temperature = -<$5>")
         self.assertEqual(result["temperature"], -5)
 
+    def test_variable_reference(self):
+        result = self.run_source("prix = <$12>\\ntotal = prix * <$3>")
+        self.assertEqual(result["total"], 36)
+
+    def test_unknown_variable(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Variable inconnue"):
+            self.run_source("total = inconnu + <$1>")
+
     def test_division_by_zero(self):
         with self.assertRaisesRegex(RuntimeErrorNOVA, "Division par zéro"):
             self.run_source("resultat = <$10> / <$0>")
