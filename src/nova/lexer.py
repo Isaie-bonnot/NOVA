@@ -37,13 +37,61 @@ class Lexer:
     def tokenize(self) -> list[Token]:
         tokens: list[Token] = []
         lines = self.source.splitlines()
+        inside_block_comment = False
 
-        for line_number, line in enumerate(lines, start=1):
+        for line_number, original_line in enumerate(lines, start=1):
+            line, inside_block_comment = self._remove_comments(
+                original_line, line_number, inside_block_comment
+            )
             tokens.extend(self._tokenize_line(line, line_number))
             tokens.append(Token(TokenKind.NEWLINE, "\\n", line_number, len(line) + 1))
 
+        if inside_block_comment:
+            raise LexerError("Commentaire multiligne non terminé (#! ... !#).")
+
         tokens.append(Token(TokenKind.EOF, "", len(lines) + 1, 1))
         return tokens
+
+    def _remove_comments(
+        self, line: str, line_number: int, inside_block_comment: bool
+    ) -> tuple[str, bool]:
+        """Replace comments with spaces so token columns remain accurate."""
+        characters = list(line)
+        index = 0
+
+        while index < len(line):
+            if inside_block_comment:
+                closing = line.find("!#", index)
+                end = len(line) if closing == -1 else closing + 2
+                for position in range(index, end):
+                    characters[position] = " "
+                index = end
+                if closing != -1:
+                    inside_block_comment = False
+                continue
+
+            if line.startswith("#!", index):
+                inside_block_comment = True
+                characters[index] = " "
+                if index + 1 < len(line):
+                    characters[index + 1] = " "
+                index += 2
+                continue
+
+            if line[index] == "#":
+                closing = line.find("#", index + 1)
+                if closing == -1:
+                    raise LexerError(
+                        f"Commentaire non terminé à la ligne {line_number}."
+                    )
+                for position in range(index, closing + 1):
+                    characters[position] = " "
+                index = closing + 1
+                continue
+
+            index += 1
+
+        return "".join(characters), inside_block_comment
 
     def _tokenize_line(self, line: str, line_number: int) -> list[Token]:
         tokens: list[Token] = []
