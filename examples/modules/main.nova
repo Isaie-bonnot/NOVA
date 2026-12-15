@@ -1,0 +1,4 @@
+import outils
+
+resultat = outils.doubler(<$5>)
+carre = outils.carre(<$5>)
