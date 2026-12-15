@@ -564,8 +564,11 @@ class Parser:
         lookahead = self.position + 1
         while self.tokens[lookahead].kind is TokenKind.NEWLINE:
             lookahead += 1
+        if self.tokens[lookahead].kind is TokenKind.RIGHT_BRACE:
+            return True
         return (
             self.tokens[lookahead].kind is TokenKind.IDENTIFIER
+            and lookahead + 1 < len(self.tokens)
             and self.tokens[lookahead + 1].kind is TokenKind.EQUALS
         )
 
