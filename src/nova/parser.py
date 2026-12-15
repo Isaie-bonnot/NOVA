@@ -47,6 +47,17 @@ class Assignment:
     line: int
 
 
+@dataclass(frozen=True)
+class IfStatement:
+    condition: Expression
+    then_body: list[\"Statement\"]
+    else_body: list[\"Statement\"]
+    line: int
+
+
+Statement = Assignment | IfStatement
+
+
 class ParserError(ValueError):
     """Raised when a token sequence does not match the NOVA grammar."""
 
@@ -56,22 +67,51 @@ class Parser:
         self.tokens = tokens
         self.position = 0
 
-    def parse(self) -> list[Assignment]:
-        statements: list[Assignment] = []
+    def parse(self) -> list[Statement]:
+        statements = self._parse_statements(TokenKind.EOF)
+        self._expect(TokenKind.EOF, \"Fin de fichier attendue.\")
+        return statements
 
-        while self._current().kind is not TokenKind.EOF:
+    def _parse_statements(self, end_kind: TokenKind) -> list[Statement]:
+        statements: list[Statement] = []
+        while self._current().kind not in (end_kind, TokenKind.EOF):
             if self._match(TokenKind.NEWLINE):
                 continue
-            statements.append(self._parse_assignment())
-
+            if self._current().kind is TokenKind.IF:
+                statements.append(self._parse_if())
+            else:
+                statements.append(self._parse_assignment())
         return statements
+
+    def _parse_if(self) -> IfStatement:
+        keyword = self._expect(TokenKind.IF, \"Mot-clé 'if' attendu.\")
+        condition = self._parse_expression()
+        self._expect(TokenKind.LEFT_BRACE, \"Accolade ouvrante '{' attendue après la condition.\")
+        self._skip_newlines()
+        then_body = self._parse_statements(TokenKind.RIGHT_BRACE)
+        self._expect(TokenKind.RIGHT_BRACE, \"Accolade fermante '}' attendue.\")
+
+        # Newlines between the closing brace and else are allowed.
+        self._skip_newlines()
+        else_body: list[Statement] = []
+        if self._match(TokenKind.ELSE):
+            self._expect(TokenKind.LEFT_BRACE, \"Accolade ouvrante '{' attendue après 'else'.\")
+            self._skip_newlines()
+            else_body = self._parse_statements(TokenKind.RIGHT_BRACE)
+            self._expect(TokenKind.RIGHT_BRACE, \"Accolade fermante '}' attendue.\")
+
+        return IfStatement(condition, then_body, else_body, keyword.line)
+
+    def _skip_newlines(self) -> None:
+        while self._match(TokenKind.NEWLINE):
+            pass
 
     def _parse_assignment(self) -> Assignment:
         name = self._expect(TokenKind.IDENTIFIER, "Nom de variable attendu.")
         self._expect(TokenKind.EQUALS, "Signe '=' attendu après le nom.")
         expression = self._parse_expression()
 
-        if self._current().kind not in (TokenKind.NEWLINE, TokenKind.EOF):
+        if self._current().kind not in (TokenKind.NEWLINE, TokenKind.EOF, TokenKind.RIGHT_BRACE):
             token = self._current()
             raise ParserError(
                 f"Fin de ligne attendue à la ligne {token.line}, colonne {token.column}."
