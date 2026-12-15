@@ -1,6 +1,6 @@
 import unittest
 
-from nova.lexer import Lexer
+from nova.lexer import Lexer, LexerError
 from nova.parser import Parser
 from nova.runtime import Runtime, RuntimeErrorNOVA
 
@@ -34,6 +34,18 @@ class InterpreterTests(unittest.TestCase):
     def test_unary_minus(self):
         result = self.run_source("temperature = -<$5>")
         self.assertEqual(result["temperature"], -5)
+
+    def test_single_line_comment(self):
+        result = self.run_source("# commentaire #\\nvaleur = <$7>")
+        self.assertEqual(result["valeur"], 7)
+
+    def test_multiline_comment(self):
+        result = self.run_source("#! début\\ncommentaire\\nfin !#\\nvaleur = <$8>")
+        self.assertEqual(result["valeur"], 8)
+
+    def test_unclosed_multiline_comment(self):
+        with self.assertRaisesRegex(LexerError, "non terminé"):
+            Lexer("#! commentaire ouvert").tokenize()
 
     def test_variable_reference(self):
         result = self.run_source("prix = <$12>\\ntotal = prix * <$3>")
