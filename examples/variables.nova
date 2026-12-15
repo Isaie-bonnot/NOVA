@@ -1,0 +1,10 @@
+const VERSION = <@1.0>
+compteur = <$0>
+
+fn incrementer() returns Nothing {
+    global compteur
+    compteur = compteur + <$1>
+}
+
+incrementer()
+incrementer()
