@@ -3,18 +3,18 @@ import argparse
 from pathlib import Path
 import sys
 
-from .lexer import Lexer, LexerError
-from .parser import Parser, ParserError
+from .lexer import LexerError
+from .parser import ParserError
 from .runtime import Runtime, RuntimeErrorNOVA
+from .modules import ModuleLoadError, load_program
 
 
 def run_file(path: Path) -> int:
     try:
         source = path.read_text(encoding="utf-8")
-        tokens = Lexer(source).tokenize()
-        statements = Parser(tokens).parse()
+        statements = load_program(path)
         variables = Runtime().execute(statements)
-    except (OSError, LexerError, ParserError, RuntimeErrorNOVA) as error:
+    except (OSError, LexerError, ParserError, RuntimeErrorNOVA, ModuleLoadError) as error:
         print(f"NOVA error: {error}", file=sys.stderr)
         return 1
 
