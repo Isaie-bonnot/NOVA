@@ -5,6 +5,11 @@ from .lexer import Token, TokenKind
 
 
 @dataclass(frozen=True)
+class BooleanLiteral:
+    value: bool
+
+
+@dataclass(frozen=True)
 class NumberLiteral:
     value: int | float
 
@@ -32,7 +37,7 @@ class BinaryExpression:
     right: "Expression"
 
 
-Expression = NumberLiteral | TextLiteral | VariableReference | UnaryExpression | BinaryExpression
+Expression = BooleanLiteral | NumberLiteral | TextLiteral | VariableReference | UnaryExpression | BinaryExpression
 
 
 @dataclass(frozen=True)
@@ -75,7 +80,19 @@ class Parser:
         return Assignment(name.value, expression, name.line)
 
     def _parse_expression(self) -> Expression:
-        return self._parse_addition()
+        return self._parse_or()
+
+    def _parse_or(self) -> Expression:
+        expression = self._parse_and()
+        while self._match(TokenKind.OR):
+            expression = BinaryExpression(expression, "or", self._parse_and())
+        return expression
+
+    def _parse_and(self) -> Expression:
+        expression = self._parse_addition()
+        while self._match(TokenKind.AND):
+            expression = BinaryExpression(expression, "and", self._parse_addition())
+        return expression
 
     def _parse_addition(self) -> Expression:
         expression = self._parse_multiplication()
@@ -96,6 +113,8 @@ class Parser:
         return expression
 
     def _parse_unary(self) -> Expression:
+        if self._match(TokenKind.NOT):
+            return UnaryExpression("not", self._parse_unary())
         if self._current().kind in (TokenKind.PLUS, TokenKind.MINUS):
             operator = self._current().value
             self.position += 1
@@ -104,6 +123,10 @@ class Parser:
 
     def _parse_primary(self) -> Expression:
         token = self._current()
+
+        if token.kind is TokenKind.IDENTIFIER and token.value in ("true", "false"):
+            self.position += 1
+            return BooleanLiteral(token.value == "true")
 
         if self._match(TokenKind.NUMBER):
             number = float(token.value) if any(char in token.value for char in ".eE") else int(token.value)
