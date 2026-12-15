@@ -1,0 +1,17 @@
+type Utilisateur {
+    nom: @
+    age: $
+}
+
+utilisateur = Utilisateur {
+    nom = <@Isaie>
+    age = <$15>
+}
+
+nom = get(utilisateur, <@nom>)
+
+utilisateur {
+    age = <$16>
+}
+
+nouvel_age = get(utilisateur, <@age>)
