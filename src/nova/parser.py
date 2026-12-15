@@ -55,9 +55,15 @@ class TypeDeclaration:
 
 
 @dataclass(frozen=True)
+class CallArgument:
+    name: str | None
+    value: "Expression"
+
+
+@dataclass(frozen=True)
 class CallExpression:
     name: str
-    arguments: list["Expression"]
+    arguments: list[CallArgument]
 
 
 @dataclass(frozen=True)
@@ -80,6 +86,7 @@ Expression = BooleanLiteral | NumberLiteral | TextLiteral | VariableReference | 
 class Parameter:
     name: str
     value_type: str
+    default_value: Expression | None = None
 
 
 @dataclass(frozen=True)
@@ -434,9 +441,18 @@ class Parser:
                 parameter = self._expect(TokenKind.IDENTIFIER, "Nom de paramètre attendu.")
                 self._expect(TokenKind.COLON, "':' attendu après le paramètre.")
                 value_type = self._parse_type(allow_custom=True)
+                default_value = None
+                if self._match(TokenKind.EQUALS):
+                    default_value = self._parse_expression()
                 if any(existing.name == parameter.value for existing in parameters):
                     raise ParserError(f"Paramètre dupliqué : '{parameter.value}'.")
-                parameters.append(Parameter(parameter.value, value_type))
+                if default_value is not None and any(
+                    existing.default_value is None for existing in parameters
+                ):
+                    raise ParserError(
+                        "Les paramètres obligatoires doivent précéder les paramètres avec valeur par défaut."
+                    )
+                parameters.append(Parameter(parameter.value, value_type, default_value))
                 if not self._match(TokenKind.COMMA):
                     break
 
@@ -658,10 +674,27 @@ class Parser:
                 self._expect(TokenKind.RIGHT_BRACE, "Accolade fermante attendue après l'index.")
                 return IndexExpression(VariableReference(token.value), index)
             if self._match(TokenKind.LEFT_PAREN):
-                arguments: list[Expression] = []
+                arguments: list[CallArgument] = []
+                named_arguments_started = False
                 if self._current().kind is not TokenKind.RIGHT_PAREN:
                     while True:
-                        arguments.append(self._parse_expression())
+                        argument_name: str | None = None
+                        if (
+                            self._current().kind is TokenKind.IDENTIFIER
+                            and self.tokens[self.position + 1].kind is TokenKind.EQUALS
+                        ):
+                            argument_name = self._expect(
+                                TokenKind.IDENTIFIER, "Nom d'argument attendu."
+                            ).value
+                            self._expect(TokenKind.EQUALS, "Signe '=' attendu après le nom d'argument.")
+                            named_arguments_started = True
+                        elif named_arguments_started:
+                            token = self._current()
+                            raise ParserError(
+                                f"Les arguments positionnels doivent précéder les arguments nommés "
+                                f"(ligne {token.line}, colonne {token.column})."
+                            )
+                        arguments.append(CallArgument(argument_name, self._parse_expression()))
                         if not self._match(TokenKind.COMMA):
                             break
                 self._expect(TokenKind.RIGHT_PAREN, "Parenthèse fermante attendue après les arguments.")
