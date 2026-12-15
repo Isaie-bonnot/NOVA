@@ -142,8 +142,22 @@ Boucles retenues :
 - `loop element in collection` pour parcourir une collection ;
 - `times` pour répéter un nombre défini de fois ;
 - `while` pour une boucle conditionnelle ;
-- `break` pour sortir d'une boucle ;
+- `break` pour sortir de la boucle courante ;
 - `skip` pour passer à l'itération suivante.
+
+Le prototype prend maintenant en charge ces cinq constructions. Exemple :
+
+```nova
+nombres = list { <$1>, <$2>, <$3> }
+somme = <$0>
+
+loop element in nombres {
+    if element == <$2> {
+        skip
+    }
+    somme = somme + element
+}
+```
 
 Les listes utilisent un bloc `list`. Elles peuvent être homogènes ou hétérogènes selon leur type déclaré. L'indexation utilise des accolades, par exemple `nombres{0}`. L'ajout d'un élément utilise un bloc avec `add`.
 
