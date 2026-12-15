@@ -552,6 +552,17 @@ class Parser:
             return UnaryExpression(operator, self._parse_unary())
         return self._parse_primary()
 
+    def _is_object_literal_ahead(self) -> bool:
+        if self._current().kind is not TokenKind.LEFT_BRACE:
+            return False
+        lookahead = self.position + 1
+        while self.tokens[lookahead].kind is TokenKind.NEWLINE:
+            lookahead += 1
+        return (
+            self.tokens[lookahead].kind is TokenKind.IDENTIFIER
+            and self.tokens[lookahead + 1].kind is TokenKind.EQUALS
+        )
+
     def _parse_object_literal(self, type_name: str) -> ObjectLiteral:
         self._expect(TokenKind.LEFT_BRACE, "Accolade ouvrante attendue après le nom du type.")
         self._skip_newlines()
@@ -585,11 +596,7 @@ class Parser:
         if self._match(TokenKind.TEXT):
             return TextLiteral(token.value)
         if self._match(TokenKind.IDENTIFIER):
-            if (
-                self._current().kind is TokenKind.LEFT_BRACE
-                and self.tokens[self.position + 1].kind is TokenKind.IDENTIFIER
-                and self.tokens[self.position + 2].kind is TokenKind.EQUALS
-            ):
+            if self._is_object_literal_ahead():
                 return self._parse_object_literal(token.value)
             if (
                 self._current().kind is TokenKind.LEFT_BRACE
