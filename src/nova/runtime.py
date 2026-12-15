@@ -1,17 +1,23 @@
 """Execution environment for the NOVA bootstrap prototype."""
+from dataclasses import dataclass
+
 from .parser import (
     Assignment,
     BinaryExpression,
     BooleanLiteral,
+    CallExpression,
     Expression,
+    ExpressionStatement,
+    FunctionDeclaration,
     IfStatement,
-    RepeatStatement,
-    WhileStatement,
     NumberLiteral,
+    RepeatStatement,
+    ResultStatement,
     Statement,
     TextLiteral,
     UnaryExpression,
     VariableReference,
+    WhileStatement,
 )
 
 
@@ -19,16 +25,57 @@ class RuntimeErrorNOVA(ValueError):
     """Raised when a NOVA instruction cannot be executed."""
 
 
-Value = str | int | float | bool
+Value = str | int | float | bool | None
 MAX_LOOP_ITERATIONS = 100_000
+MAX_CALL_DEPTH = 200
+
+
+@dataclass
+class Function:
+    declaration: FunctionDeclaration
+
+
+class _ReturnSignal(Exception):
+    def __init__(self, value: Value) -> None:
+        self.value = value
 
 
 class Runtime:
     def __init__(self) -> None:
         self.variables: dict[str, Value] = {}
+        self.functions: dict[str, Function] = {}
+        self._scopes: list[dict[str, Value]] = []
+        self._call_depth = 0
 
     def execute(self, statements: list[Statement]) -> dict[str, Value]:
+        # Register functions before running top-level statements.
         for statement in statements:
+            if isinstance(statement, FunctionDeclaration):
+                if statement.name in self.functions:
+                    raise RuntimeErrorNOVA(f"Fonction déjà déclarée : '{statement.name}'.")
+                self.functions[statement.name] = Function(statement)
+
+        executable = [
+            statement for statement in statements
+            if not isinstance(statement, FunctionDeclaration)
+        ]
+        self._execute_statements(executable)
+        return self.variables
+
+    def _execute_statements(self, statements: list[Statement]) -> None:
+        for statement in statements:
+            if isinstance(statement, FunctionDeclaration):
+                raise RuntimeErrorNOVA("Les fonctions doivent être déclarées au niveau principal.")
+
+            if isinstance(statement, ExpressionStatement):
+                self._evaluate(statement.expression)
+                continue
+
+            if isinstance(statement, ResultStatement):
+                if not self._scopes:
+                    raise RuntimeErrorNOVA("'result' ne peut être utilisé que dans une fonction.")
+                raise _ReturnSignal(self._evaluate(statement.value))
+
             if isinstance(statement, RepeatStatement):
                 count = self._evaluate(statement.count)
                 if isinstance(count, bool) or not isinstance(count, int) or count < 0:
@@ -36,7 +83,7 @@ class Runtime:
                 if count > MAX_LOOP_ITERATIONS:
                     raise RuntimeErrorNOVA("La boucle dépasse la limite de sécurité du prototype.")
                 for _ in range(count):
-                    self.execute(statement.body)
+                    self._execute_statements(statement.body)
                 continue
 
             if isinstance(statement, WhileStatement):
@@ -49,7 +96,7 @@ class Runtime:
                         break
                     if iterations >= MAX_LOOP_ITERATIONS:
                         raise RuntimeErrorNOVA("La boucle dépasse la limite de sécurité du prototype.")
-                    self.execute(statement.body)
+                    self._execute_statements(statement.body)
                     iterations += 1
                 continue
 
@@ -57,24 +104,49 @@ class Runtime:
                 condition = self._evaluate(statement.condition)
                 if not isinstance(condition, bool):
                     raise RuntimeErrorNOVA("La condition de 'if' doit être booléenne.")
-                selected_body = statement.then_body if condition else statement.else_body
-                self.execute(selected_body)
+                self._execute_statements(
+                    statement.then_body if condition else statement.else_body
+                )
                 continue
 
             if not isinstance(statement, Assignment):
                 raise RuntimeErrorNOVA("Instruction inconnue dans le moteur NOVA.")
 
             value = self._evaluate(statement.value)
-            if statement.name in self.variables:
-                previous = self.variables[statement.name]
+            if value is None:
+                raise RuntimeErrorNOVA(
+                    "Une fonction returns Nothing ne peut pas être utilisée comme valeur."
+                )
+
+            # Function assignments are local unless the name already exists
+            # in the current call frame. Global reads remain available.
+            target = next(
+                (scope for scope in reversed(self._scopes) if statement.name in scope),
+                None,
+            )
+            if target is None and not self._scopes:
+                target = self.variables
+
+            if target is not None and statement.name in target:
+                previous = target[statement.name]
                 if type(previous) is not type(value):
                     raise RuntimeErrorNOVA(
                         f"Le type de '{statement.name}' ne peut pas changer "
                         f"(ligne {statement.line})."
                     )
-            self.variables[statement.name] = value
+                target[statement.name] = value
+            elif self._scopes:
+                self._scopes[-1][statement.name] = value
+            else:
+                self.variables[statement.name] = value
 
-        return self.variables
+    def _find_scope(self, name: str) -> dict[str, Value] | None:
+        for scope in reversed(self._scopes):
+            if name in scope:
+                return scope
+        if name in self.variables:
+            return self.variables
+        return None
 
     def _evaluate(self, expression: Expression) -> Value:
         if isinstance(expression, BooleanLiteral):
@@ -84,10 +156,12 @@ class Runtime:
         if isinstance(expression, TextLiteral):
             return expression.value
         if isinstance(expression, VariableReference):
-            if expression.name not in self.variables:
+            scope = self._find_scope(expression.name)
+            if scope is None:
                 raise RuntimeErrorNOVA(f"Variable inconnue : '{expression.name}'.")
-            return self.variables[expression.name]
-
+            return scope[expression.name]
+        if isinstance(expression, CallExpression):
+            return self._call_function(expression)
         if isinstance(expression, UnaryExpression):
             value = self._evaluate(expression.operand)
             if expression.operator == "not":
@@ -118,10 +192,14 @@ class Runtime:
                 if not isinstance(right, bool):
                     raise RuntimeErrorNOVA("L'opérateur 'or' attend deux booléens.")
                 return right
+            if expression.operator == "==":
+                right = self._evaluate(expression.right)
+                return type(left) is type(right) and left == right
 
             right = self._evaluate(expression.right)
             if (
-                isinstance(left, bool) or isinstance(right, bool)
+                isinstance(left, bool)
+                or isinstance(right, bool)
                 or not isinstance(left, (int, float))
                 or not isinstance(right, (int, float))
             ):
@@ -140,3 +218,62 @@ class Runtime:
                 return left / right
 
         raise RuntimeErrorNOVA("Expression inconnue dans le moteur NOVA.")
+
+    def _call_function(self, call: CallExpression) -> Value:
+        function = self.functions.get(call.name)
+        if function is None:
+            raise RuntimeErrorNOVA(f"Fonction inconnue : '{call.name}'.")
+        declaration = function.declaration
+        if len(call.arguments) != len(declaration.parameters):
+            raise RuntimeErrorNOVA(
+                f"'{call.name}' attend {len(declaration.parameters)} argument(s), "
+                f"{len(call.arguments)} reçu(s)."
+            )
+        if self._call_depth >= MAX_CALL_DEPTH:
+            raise RuntimeErrorNOVA("Profondeur maximale d'appel de fonction dépassée.")
+
+        local_scope: dict[str, Value] = {}
+        for parameter, argument in zip(declaration.parameters, call.arguments):
+            value = self._evaluate(argument)
+            self._check_type(value, parameter.value_type, f"paramètre '{parameter.name}'")
+            local_scope[parameter.name] = value
+
+        self._scopes.append(local_scope)
+        self._call_depth += 1
+        returned = False
+        result: Value = None
+        try:
+            try:
+                self._execute_statements(declaration.body)
+            except _ReturnSignal as signal:
+                returned = True
+                result = signal.value
+        finally:
+            self._call_depth -= 1
+            self._scopes.pop()
+
+        if declaration.return_type == "Nothing":
+            if returned:
+                raise RuntimeErrorNOVA(
+                    f"La fonction '{call.name}' est déclarée returns Nothing "
+                    "et ne doit pas renvoyer de valeur."
+                )
+            return None
+
+        if not returned:
+            raise RuntimeErrorNOVA(f"La fonction '{call.name}' doit renvoyer une valeur.")
+        self._check_type(result, declaration.return_type, f"résultat de '{call.name}'")
+        return result
+
+    @staticmethod
+    def _check_type(value: Value, expected: str, context: str) -> None:
+        if expected == "$":
+            valid = isinstance(value, (int, float)) and not isinstance(value, bool)
+        elif expected == "@":
+            valid = isinstance(value, str)
+        else:
+            valid = False
+        if not valid:
+            raise RuntimeErrorNOVA(
+                f"Type incorrect pour {context} : type attendu {expected}."
+            )

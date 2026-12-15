@@ -1,0 +1,10 @@
+fn factorielle(n: $) returns $ {
+    if n == <$0> {
+        result <$1>
+    }
+
+    result n * factorielle(n - <$1>)
+}
+
+nombre = <$5>
+resultat = factorielle(nombre)

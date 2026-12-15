@@ -11,6 +11,109 @@ class InterpreterTests(unittest.TestCase):
         statements = Parser(tokens).parse()
         return Runtime().execute(statements)
 
+
+    def test_function_returns_number(self):
+        source = """fn additionner(a: $, b: $) returns $ {
+    result a + b
+}
+total = additionner(<$4>, <$6>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["total"], 10)
+
+    def test_function_local_assignment_does_not_change_global(self):
+        source = """valeur = <$10>
+fn modifier() returns $ {
+    valeur = <$99>
+    result valeur
+}
+sortie = modifier()"""
+        result = self.run_source(source)
+        self.assertEqual(result["valeur"], 10)
+        self.assertEqual(result["sortie"], 99)
+
+    def test_nothing_function_cannot_be_assigned(self):
+        source = """fn initialiser() returns Nothing {
+    valeur = <$8>
+}
+sortie = initialiser()"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "ne peut pas être utilisée comme valeur"):
+            self.run_source(source)
+
+    def test_function_parameters_are_locally_scoped(self):
+        source = """valeur = <$100>
+fn doubler(valeur: $) returns $ {
+    result valeur * <$2>
+}
+sortie = doubler(<$7>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["valeur"], 100)
+        self.assertEqual(result["sortie"], 14)
+
+    def test_recursive_function(self):
+        source = """fn factorielle(n: $) returns $ {
+    if n == <$0> {
+        result <$1>
+    }
+    result n * factorielle(n - <$1>)
+}
+sortie = factorielle(<$5>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["sortie"], 120)
+
+    def test_equality_compares_values(self):
+        result = self.run_source("""egal = <$5> == <$5>
+different = <@a> == <@b>""")
+        self.assertIs(result["egal"], True)
+        self.assertIs(result["different"], False)
+
+    def test_function_rejects_wrong_argument_type(self):
+        source = """fn doubler(n: $) returns $ {
+    result n * <$2>
+}
+sortie = doubler(<@sept>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Type incorrect"):
+            self.run_source(source)
+
+    def test_function_rejects_wrong_return_type(self):
+        source = """fn nom() returns @ {
+    result <$42>
+}
+sortie = nom()"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Type incorrect"):
+            self.run_source(source)
+
+    def test_function_requires_result_when_value_is_declared(self):
+        source = """fn rien() returns $ {
+    valeur = <$1>
+}
+sortie = rien()"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "doit renvoyer"):
+            self.run_source(source)
+
+    def test_nothing_function_can_be_called_as_statement(self):
+        source = """fn initialiser() returns Nothing {
+    valeur = <$8>
+}
+initialiser()"""
+        result = self.run_source(source)
+        self.assertEqual(result, {})
+
+    def test_function_argument_count_is_checked(self):
+        source = """fn additionner(a: $, b: $) returns $ {
+    result a + b
+}
+sortie = additionner(<$1>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "attend 2 argument"):
+            self.run_source(source)
+
+    def test_functions_can_be_called_before_their_declaration(self):
+        source = """sortie = carre(<$4>)
+fn carre(n: $) returns $ {
+    result n * n
+}"""
+        result = self.run_source(source)
+        self.assertEqual(result["sortie"], 16)
+
     def test_boolean_literals(self):
         result = self.run_source("actif = true\narchive = false")
         self.assertIs(result["actif"], True)

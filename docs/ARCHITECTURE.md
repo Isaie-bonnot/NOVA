@@ -63,17 +63,28 @@ logiques `not`, `and` et `or` (avec `not` prioritaire sur `and`, puis `or`).
 Les opérateurs logiques exigent des booléens ; les booléens ne sont pas acceptés
 comme nombres dans les opérations arithmétiques.
 
-Les blocs conditionnels `if/else` sont maintenant exécutés. La condition doit
-produire un booléen et les blocs utilisent les accolades `{}`. Les blocs peuvent
-être imbriqués.
+Les blocs conditionnels `if/else` sont exécutés. La condition doit produire un
+booléen et les blocs utilisent les accolades `{}`. Les blocs peuvent être
+imbriqués.
 
 Les boucles `times` (répétition d'un nombre entier de fois) et `while` (tant
 qu'une condition booléenne reste vraie) sont également prises en charge. Le
 prototype limite chaque boucle à 100 000 itérations pour éviter les blocages
 accidentels.
 
-Les fonctions, les objets, les imports, la compilation native et la machine
-virtuelle restent à implémenter par étapes.
+Les fonctions typées sont prises en charge avec `fn`, des paramètres déclarés
+(`nom: $` ou `nom: @`), un type de retour annoncé par `returns` et une
+instruction `result`. Les fonctions peuvent être appelées avant leur déclaration
+et s'appeler récursivement. Chaque appel possède son propre espace local ; les
+variables globales sont accessibles en lecture. Les types des arguments et des
+valeurs renvoyées sont vérifiés. `returns Nothing` permet une fonction sans
+valeur de retour, appelée comme instruction autonome.
+
+L'opérateur `==` compare les valeurs de même type. La comparaison d'identité
+`===` n'est pas encore implémentée.
+
+Les objets, les imports, la compilation native et la machine virtuelle restent
+à implémenter par étapes.
 
 ## Lancer le prototype
 
