@@ -196,7 +196,19 @@ class CheckStatement:
     line: int
 
 
-Statement = Assignment | IfStatement | RepeatStatement | WhileStatement | FunctionDeclaration | ResultStatement | ExpressionStatement | AddElementStatement | ForEachStatement | BreakStatement | SkipStatement | ConstantDeclaration | GlobalDeclaration | DeleteStatement | TypeDeclaration | ObjectMutationStatement | CheckStatement
+@dataclass(frozen=True)
+class ImportStatement:
+    module: str
+    line: int
+
+
+@dataclass(frozen=True)
+class ExportStatement:
+    declaration: FunctionDeclaration
+    line: int
+
+
+Statement = Assignment | IfStatement | RepeatStatement | WhileStatement | FunctionDeclaration | ResultStatement | ExpressionStatement | AddElementStatement | ForEachStatement | BreakStatement | SkipStatement | ConstantDeclaration | GlobalDeclaration | DeleteStatement | TypeDeclaration | ObjectMutationStatement | CheckStatement | ImportStatement | ExportStatement
 
 
 class ParserError(ValueError):
@@ -244,6 +256,10 @@ class Parser:
                 statements.append(self._parse_type_declaration())
             elif kind is TokenKind.CHECK:
                 statements.append(self._parse_check())
+            elif kind is TokenKind.IMPORT:
+                statements.append(self._parse_import())
+            elif kind is TokenKind.EXPORT:
+                statements.append(self._parse_export())
             elif kind is TokenKind.FN:
                 statements.append(self._parse_function())
             elif kind is TokenKind.RESULT:
@@ -258,7 +274,7 @@ class Parser:
                     statements.append(self._parse_object_mutation())
             elif (
                 kind is TokenKind.IDENTIFIER
-                and self.tokens[self.position + 1].kind is TokenKind.LEFT_PAREN
+                and self._is_call_statement_ahead()
             ):
                 expression = self._parse_expression()
                 if not isinstance(expression, CallExpression):
@@ -275,6 +291,16 @@ class Parser:
                 statements.append(self._parse_assignment())
 
         return statements
+
+    def _is_call_statement_ahead(self) -> bool:
+        lookahead = self.position + 1
+        while (
+            lookahead + 1 < len(self.tokens)
+            and self.tokens[lookahead].kind is TokenKind.DOT
+            and self.tokens[lookahead + 1].kind is TokenKind.IDENTIFIER
+        ):
+            lookahead += 2
+        return self.tokens[lookahead].kind is TokenKind.LEFT_PAREN
 
     def _parse_constant(self) -> ConstantDeclaration:
         keyword = self._expect(TokenKind.CONST, "Mot-clé 'const' attendu.")
@@ -376,6 +402,23 @@ class Parser:
         self._expect(TokenKind.RIGHT_BRACE, "Accolade fermante attendue après les éléments de liste.")
         return ListLiteral(elements)
 
+    def _parse_import(self) -> ImportStatement:
+        keyword = self._expect(TokenKind.IMPORT, "Mot-clé 'import' attendu.")
+        module = self._expect(TokenKind.IDENTIFIER, "Nom de module attendu.")
+        self._expect_line_end("Fin de ligne attendue après import.")
+        return ImportStatement(module.value, keyword.line)
+
+    def _parse_export(self) -> ExportStatement:
+        keyword = self._expect(TokenKind.EXPORT, "Mot-clé 'export' attendu.")
+        if self._current().kind is not TokenKind.FN:
+            token = self._current()
+            raise ParserError(
+                f"Pour le moment, seul 'export fn' est pris en charge "
+                f"(ligne {token.line}, colonne {token.column})."
+            )
+        declaration = self._parse_function()
+        return ExportStatement(declaration, keyword.line)
+
     def _parse_check(self) -> CheckStatement:
         keyword = self._expect(TokenKind.CHECK, "Mot-clé 'check' attendu.")
         check_body = self._parse_block("après 'check'")
@@ -461,6 +504,33 @@ class Parser:
         return_type = self._parse_type(allow_nothing=True, allow_custom=True)
         body = self._parse_block("après la signature de fonction")
         return FunctionDeclaration(name.value, parameters, return_type, body, keyword.line)
+
+    def _parse_call_arguments(self) -> list[CallArgument]:
+        arguments: list[CallArgument] = []
+        named_arguments_started = False
+        if self._current().kind is not TokenKind.RIGHT_PAREN:
+            while True:
+                argument_name: str | None = None
+                if (
+                    self._current().kind is TokenKind.IDENTIFIER
+                    and self.tokens[self.position + 1].kind is TokenKind.EQUALS
+                ):
+                    argument_name = self._expect(
+                        TokenKind.IDENTIFIER, "Nom d'argument attendu."
+                    ).value
+                    self._expect(TokenKind.EQUALS, "Signe '=' attendu après le nom d'argument.")
+                    named_arguments_started = True
+                elif named_arguments_started:
+                    token = self._current()
+                    raise ParserError(
+                        f"Les arguments positionnels doivent précéder les arguments nommés "
+                        f"(ligne {token.line}, colonne {token.column})."
+                    )
+                arguments.append(CallArgument(argument_name, self._parse_expression()))
+                if not self._match(TokenKind.COMMA):
+                    break
+        self._expect(TokenKind.RIGHT_PAREN, "Parenthèse fermante attendue après les arguments.")
+        return arguments
 
     def _parse_type(
         self, allow_nothing: bool = False, allow_custom: bool = False
@@ -651,6 +721,18 @@ class Parser:
         if self._match(TokenKind.TEXT):
             return TextLiteral(token.value)
         if self._match(TokenKind.IDENTIFIER):
+            qualified_name = token.value
+            while self._match(TokenKind.DOT):
+                part = self._expect(
+                    TokenKind.IDENTIFIER, "Nom attendu après le point du module."
+                )
+                qualified_name += "." + part.value
+            if qualified_name != token.value:
+                self._expect(
+                    TokenKind.LEFT_PAREN,
+                    "Un nom qualifié de module doit être suivi d'un appel.",
+                )
+                return CallExpression(qualified_name, self._parse_call_arguments())
             if self._allow_object_literals and self._is_object_literal_ahead():
                 return self._parse_object_literal(token.value)
             next_index_kind = self.tokens[self.position + 1].kind
@@ -674,31 +756,9 @@ class Parser:
                 self._expect(TokenKind.RIGHT_BRACE, "Accolade fermante attendue après l'index.")
                 return IndexExpression(VariableReference(token.value), index)
             if self._match(TokenKind.LEFT_PAREN):
-                arguments: list[CallArgument] = []
-                named_arguments_started = False
-                if self._current().kind is not TokenKind.RIGHT_PAREN:
-                    while True:
-                        argument_name: str | None = None
-                        if (
-                            self._current().kind is TokenKind.IDENTIFIER
-                            and self.tokens[self.position + 1].kind is TokenKind.EQUALS
-                        ):
-                            argument_name = self._expect(
-                                TokenKind.IDENTIFIER, "Nom d'argument attendu."
-                            ).value
-                            self._expect(TokenKind.EQUALS, "Signe '=' attendu après le nom d'argument.")
-                            named_arguments_started = True
-                        elif named_arguments_started:
-                            token = self._current()
-                            raise ParserError(
-                                f"Les arguments positionnels doivent précéder les arguments nommés "
-                                f"(ligne {token.line}, colonne {token.column})."
-                            )
-                        arguments.append(CallArgument(argument_name, self._parse_expression()))
-                        if not self._match(TokenKind.COMMA):
-                            break
-                self._expect(TokenKind.RIGHT_PAREN, "Parenthèse fermante attendue après les arguments.")
-                return CallExpression(token.value, arguments)
+                return CallExpression(qualified_name, self._parse_call_arguments())
+            if qualified_name != token.value:
+                raise ParserError("Un nom de module doit désigner un appel de fonction.")
             return VariableReference(token.value)
         if self._match(TokenKind.LEFT_PAREN):
             expression = self._parse_expression()

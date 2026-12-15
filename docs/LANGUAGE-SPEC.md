@@ -135,6 +135,34 @@ Les arguments positionnels doivent précéder les arguments nommés. Les valeurs
 par défaut sont évaluées dans la portée de la fonction, après les paramètres
 précédents.
 
+## Modules
+
+Le prototype prend en charge les modules locaux placés dans le même dossier que
+le fichier principal. Un fichier `outils.nova` est importé avec `import outils`.
+Seules les fonctions explicitement exportées sont accessibles depuis le module
+importateur. Les appels utilisent la notation qualifiée :
+
+```nova
+# main.nova
+import outils
+
+resultat = outils.doubler(<$5>)
+```
+
+```nova
+# outils.nova
+export fn doubler(nombre: $) returns $ {
+    result nombre * <$2>
+}
+```
+
+Le chargeur vérifie l'existence du fichier, refuse les chemins qui sortent du
+dossier du projet et exige que les déclarations d'un module soient exportées.
+Les fonctions exportées d'un même module peuvent s'appeler entre elles.
+Pour cette première version, les modules imbriqués, les exports de types et de
+variables, les chemins de sous-dossiers et les imports circulaires ne sont pas
+pris en charge.
+
 ## 6. Objets et types personnalisés
 
 Les types personnalisés utilisent provisoirement cette syntaxe :
