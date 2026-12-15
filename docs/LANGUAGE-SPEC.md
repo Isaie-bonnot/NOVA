@@ -81,10 +81,24 @@ age = <$14>
 ```
 
 - Le type d'une variable est fixé à sa création.
-- Les constantes utilisent `const`.
+- Les constantes utilisent `const nom = valeur` et ne peuvent pas être réaffectées ni supprimées.
 - Les portées locales et globales existent.
-- Le mot-clé `global` déclare une variable globale.
-- `delete` supprime une variable.
+- Dans une fonction, `global nom` déclare explicitement une variable globale à modifier ou supprimer.
+- `delete nom` supprime une variable de la portée correspondante.
+
+Exemple :
+
+```nova
+const VERSION = <@1.0>
+compteur = <$0>
+
+fn incrementer() returns Nothing {
+    global compteur
+    compteur = compteur + <$1>
+}
+
+incrementer()
+```
 
 ## 5. Fonctions
 

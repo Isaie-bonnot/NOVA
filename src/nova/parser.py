@@ -137,7 +137,26 @@ class SkipStatement:
     line: int
 
 
-Statement = Assignment | IfStatement | RepeatStatement | WhileStatement | FunctionDeclaration | ResultStatement | ExpressionStatement | AddElementStatement | ForEachStatement | BreakStatement | SkipStatement
+@dataclass(frozen=True)
+class ConstantDeclaration:
+    name: str
+    value: Expression
+    line: int
+
+
+@dataclass(frozen=True)
+class GlobalDeclaration:
+    name: str
+    line: int
+
+
+@dataclass(frozen=True)
+class DeleteStatement:
+    name: str
+    line: int
+
+
+Statement = Assignment | IfStatement | RepeatStatement | WhileStatement | FunctionDeclaration | ResultStatement | ExpressionStatement | AddElementStatement | ForEachStatement | BreakStatement | SkipStatement | ConstantDeclaration | GlobalDeclaration | DeleteStatement
 
 
 class ParserError(ValueError):
@@ -173,6 +192,12 @@ class Parser:
                 statements.append(self._parse_loop_control(TokenKind.BREAK))
             elif kind is TokenKind.SKIP:
                 statements.append(self._parse_loop_control(TokenKind.SKIP))
+            elif kind is TokenKind.CONST:
+                statements.append(self._parse_constant())
+            elif kind is TokenKind.GLOBAL:
+                statements.append(self._parse_global())
+            elif kind is TokenKind.DELETE:
+                statements.append(self._parse_delete())
             elif kind is TokenKind.FN:
                 statements.append(self._parse_function())
             elif kind is TokenKind.RESULT:
@@ -201,6 +226,35 @@ class Parser:
                 statements.append(self._parse_assignment())
 
         return statements
+
+    def _parse_constant(self) -> ConstantDeclaration:
+        keyword = self._expect(TokenKind.CONST, "Mot-clé 'const' attendu.")
+        name = self._expect(TokenKind.IDENTIFIER, "Nom de constante attendu.")
+        self._expect(TokenKind.EQUALS, "Signe '=' attendu après le nom de constante.")
+        value = self._parse_expression()
+        self._expect_line_end("Fin de ligne attendue après la constante.")
+        return ConstantDeclaration(name.value, value, keyword.line)
+
+    def _parse_global(self) -> GlobalDeclaration:
+        keyword = self._expect(TokenKind.GLOBAL, "Mot-clé 'global' attendu.")
+        name = self._expect(TokenKind.IDENTIFIER, "Nom de variable globale attendu.")
+        self._expect_line_end("Fin de ligne attendue après 'global'.")
+        return GlobalDeclaration(name.value, keyword.line)
+
+    def _parse_delete(self) -> DeleteStatement:
+        keyword = self._expect(TokenKind.DELETE, "Mot-clé 'delete' attendu.")
+        name = self._expect(TokenKind.IDENTIFIER, "Nom de variable à supprimer attendu.")
+        self._expect_line_end("Fin de ligne attendue après 'delete'.")
+        return DeleteStatement(name.value, keyword.line)
+
+    def _expect_line_end(self, message: str) -> None:
+        if self._current().kind not in (
+            TokenKind.NEWLINE, TokenKind.EOF, TokenKind.RIGHT_BRACE
+        ):
+            token = self._current()
+            raise ParserError(
+                f"{message} Ligne {token.line}, colonne {token.column}."
+            )
 
     def _parse_for_each(self) -> ForEachStatement:
         keyword = self._expect(TokenKind.LOOP, "Mot-clé 'loop' attendu.")

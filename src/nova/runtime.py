@@ -5,6 +5,9 @@ from .parser import (
     AddElementStatement,
     Assignment,
     BreakStatement,
+    ConstantDeclaration,
+    DeleteStatement,
+    GlobalDeclaration,
     BinaryExpression,
     BooleanLiteral,
     CallExpression,
@@ -61,6 +64,9 @@ class Runtime:
         self._scopes: list[dict[str, Value]] = []
         self._call_depth = 0
         self._loop_depth = 0
+        self._constants: set[str] = set()
+        self._scope_constants: list[set[str]] = []
+        self._global_declarations: list[set[str]] = []
 
     def execute(self, statements: list[Statement]) -> dict[str, Value]:
         # Register functions before running top-level statements.
@@ -100,6 +106,65 @@ class Runtime:
                     collection.append(value)
                 continue
 
+            if isinstance(statement, ConstantDeclaration):
+                value = self._evaluate(statement.value)
+                if value is None:
+                    raise RuntimeErrorNOVA("Une constante ne peut pas recevoir Nothing.")
+                if self._scopes and statement.name in self._global_declarations[-1]:
+                    target = self.variables
+                    constant_names = self._constants
+                elif self._scopes:
+                    target = self._scopes[-1]
+                    constant_names = self._scope_constants[-1]
+                else:
+                    target = self.variables
+                    constant_names = self._constants
+                if statement.name in target:
+                    raise RuntimeErrorNOVA(f"'{statement.name}' existe déjà dans cette portée.")
+                target[statement.name] = value
+                constant_names.add(statement.name)
+                continue
+
+            if isinstance(statement, GlobalDeclaration):
+                if not self._scopes:
+                    raise RuntimeErrorNOVA("'global' ne peut être utilisé que dans une fonction.")
+                if statement.name in self._scopes[-1]:
+                    raise RuntimeErrorNOVA(
+                        f"'{statement.name}' existe déjà localement et ne peut pas être déclaré global."
+                    )
+                self._global_declarations[-1].add(statement.name)
+                continue
+
+            if isinstance(statement, DeleteStatement):
+                if self._scopes:
+                    if statement.name in self._global_declarations[-1]:
+                        target = self.variables
+                        constant_names = self._constants
+                    else:
+                        target = next(
+                            (scope for scope in reversed(self._scopes) if statement.name in scope),
+                            None,
+                        )
+                        constant_names = (
+                            self._constant_names_for_scope(target)
+                            if target is not None else set()
+                        )
+                        if target is None:
+                            if statement.name in self.variables:
+                                raise RuntimeErrorNOVA(
+                                    f"Déclare '{statement.name}' avec 'global' avant de supprimer cette variable."
+                                )
+                            raise RuntimeErrorNOVA(f"Variable inconnue : '{statement.name}'.")
+                else:
+                    target = self.variables
+                    constant_names = self._constants
+                if statement.name not in target:
+                    raise RuntimeErrorNOVA(f"Variable inconnue : '{statement.name}'.")
+                if statement.name in constant_names:
+                    raise RuntimeErrorNOVA(f"Impossible de supprimer la constante '{statement.name}'.")
+                del target[statement.name]
+                continue
+
             if isinstance(statement, BreakStatement):
                 if self._loop_depth == 0:
                     raise RuntimeErrorNOVA("'break' ne peut être utilisé qu'à l'intérieur d'une boucle.")
@@ -115,6 +180,10 @@ class Runtime:
                 if not isinstance(collection, list):
                     raise RuntimeErrorNOVA("La collection de 'loop' doit être une liste.")
                 target = self._scopes[-1] if self._scopes else self.variables
+                if statement.variable in self._constant_names_for_scope(target):
+                    raise RuntimeErrorNOVA(
+                        f"Impossible d'utiliser la constante '{statement.variable}' comme variable de boucle."
+                    )
                 existed = statement.variable in target
                 previous = target.get(statement.variable)
                 self._loop_depth += 1
@@ -207,27 +276,42 @@ class Runtime:
 
             # Function assignments are local unless the name already exists
             # in the current call frame. Global reads remain available.
-            target = next(
-                (scope for scope in reversed(self._scopes) if statement.name in scope),
-                None,
-            )
-            if target is None and not self._scopes:
+            if self._scopes and statement.name in self._global_declarations[-1]:
                 target = self.variables
+                constant_names = self._constants
+            else:
+                target = next(
+                    (scope for scope in reversed(self._scopes) if statement.name in scope),
+                    None,
+                )
+                if target is None and self._scopes:
+                    target = self._scopes[-1]
+                elif target is None:
+                    target = self.variables
+                constant_names = self._constant_names_for_scope(target)
 
-            if target is not None and statement.name in target:
+            if statement.name in target:
+                if statement.name in constant_names:
+                    raise RuntimeErrorNOVA(f"Impossible de modifier la constante '{statement.name}'.")
                 previous = target[statement.name]
                 if type(previous) is not type(value):
                     raise RuntimeErrorNOVA(
                         f"Le type de '{statement.name}' ne peut pas changer "
                         f"(ligne {statement.line})."
                     )
-                target[statement.name] = value
-            elif self._scopes:
-                self._scopes[-1][statement.name] = value
-            else:
-                self.variables[statement.name] = value
+            target[statement.name] = value
+
+    def _constant_names_for_scope(self, target: dict[str, Value]) -> set[str]:
+        if target is self.variables:
+            return self._constants
+        for scope, constant_names in zip(self._scopes, self._scope_constants):
+            if scope is target:
+                return constant_names
+        return set()
 
     def _find_scope(self, name: str) -> dict[str, Value] | None:
+        if self._scopes and name in self._global_declarations[-1]:
+            return self.variables if name in self.variables else None
         for scope in reversed(self._scopes):
             if name in scope:
                 return scope
@@ -341,6 +425,8 @@ class Runtime:
             local_scope[parameter.name] = value
 
         self._scopes.append(local_scope)
+        self._scope_constants.append(set())
+        self._global_declarations.append(set())
         self._call_depth += 1
         caller_loop_depth = self._loop_depth
         self._loop_depth = 0
@@ -356,6 +442,8 @@ class Runtime:
             self._call_depth -= 1
             self._loop_depth = caller_loop_depth
             self._scopes.pop()
+            self._scope_constants.pop()
+            self._global_declarations.pop()
 
         if declaration.return_type == "Nothing":
             if returned:
