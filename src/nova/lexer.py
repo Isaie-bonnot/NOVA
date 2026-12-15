@@ -1,8 +1,4 @@
-"""Lexical analysis for the first NOVA bootstrap prototype.
-
-This first version intentionally supports only assignments and typed literals.
-The grammar will grow as the language specification becomes more precise.
-"""
+"""Lexical analysis for the NOVA bootstrap prototype."""
 from dataclasses import dataclass
 from enum import Enum, auto
 
@@ -12,6 +8,12 @@ class TokenKind(Enum):
     EQUALS = auto()
     TEXT = auto()
     NUMBER = auto()
+    PLUS = auto()
+    MINUS = auto()
+    STAR = auto()
+    SLASH = auto()
+    LEFT_PAREN = auto()
+    RIGHT_PAREN = auto()
     NEWLINE = auto()
     EOF = auto()
 
@@ -45,6 +47,15 @@ class Lexer:
 
     def _tokenize_line(self, line: str, line_number: int) -> list[Token]:
         tokens: list[Token] = []
+        symbols = {
+            "=": TokenKind.EQUALS,
+            "+": TokenKind.PLUS,
+            "-": TokenKind.MINUS,
+            "*": TokenKind.STAR,
+            "/": TokenKind.SLASH,
+            "(": TokenKind.LEFT_PAREN,
+            ")": TokenKind.RIGHT_PAREN,
+        }
         index = 0
 
         while index < len(line):
@@ -54,8 +65,8 @@ class Lexer:
                 index += 1
                 continue
 
-            if character == "=":
-                tokens.append(Token(TokenKind.EQUALS, character, line_number, index + 1))
+            if character in symbols:
+                tokens.append(Token(symbols[character], character, line_number, index + 1))
                 index += 1
                 continue
 
@@ -99,10 +110,10 @@ class Lexer:
             return Token(TokenKind.TEXT, value, line_number, start + 1), closing + 1
 
         try:
-            number = float(value) if "." in value else int(value)
+            number = float(value) if any(char in value for char in ".eE") else int(value)
         except ValueError as error:
             raise LexerError(
                 f"Nombre invalide {value!r} à la ligne {line_number}."
             ) from error
 
-        return Token(TokenKind.NUMBER, str(number), line_number, start + 1), closing + 1
+        return Token(TokenKind.NUMBER, repr(number), line_number, start + 1), closing + 1
