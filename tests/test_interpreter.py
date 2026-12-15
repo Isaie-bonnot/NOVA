@@ -25,6 +25,72 @@ class InterpreterTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeErrorNOVA, "booléens"):
             self.run_source("resultat = true and <$1>")
 
+    def test_if_executes_true_branch(self):
+        source = """if true {
+    choix = <@oui>
+} else {
+    choix = <@non>
+}"""
+        result = self.run_source(source)
+        self.assertEqual(result["choix"], "oui")
+
+    def test_else_executes_false_branch(self):
+        source = """if false {
+    choix = <@oui>
+} else {
+    choix = <@non>
+}"""
+        result = self.run_source(source)
+        self.assertEqual(result["choix"], "non")
+
+    def test_if_condition_must_be_boolean(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "doit être booléenne"):
+            self.run_source("""if <$1> {
+    valeur = <$2>
+}""")
+
+    def test_nested_if(self):
+        source = """if true {
+    if false {
+        valeur = <$1>
+    } else {
+        valeur = <$2>
+    }
+}"""
+        result = self.run_source(source)
+        self.assertEqual(result["valeur"], 2)
+
+    def test_times_repeats_block(self):
+        source = """compteur = <$0>
+times <$3> {
+    compteur = compteur + <$1>
+}"""
+        result = self.run_source(source)
+        self.assertEqual(result["compteur"], 3)
+
+    def test_times_requires_non_negative_integer(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "entier positif"):
+            self.run_source("""times <$1.5> {
+    valeur = <$1>
+}""")
+
+    def test_while_repeats_until_false(self):
+        source = """compteur = <$0>
+continuer = true
+while continuer {
+    compteur = compteur + <$1>
+    continuer = false
+}"""
+        result = self.run_source(source)
+        self.assertEqual(result["compteur"], 1)
+        self.assertIs(result["continuer"], False)
+
+    def test_while_condition_must_be_boolean(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "while.*booléenne"):
+            self.run_source("""while <$1> {
+    valeur = <$1>
+}""")
+
     def test_text_and_number_assignments(self):
         result = self.run_source("nom = <@NOVA>\nage = <$14>")
         self.assertEqual(result["nom"], "NOVA")

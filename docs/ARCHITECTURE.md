@@ -63,9 +63,17 @@ logiques `not`, `and` et `or` (avec `not` prioritaire sur `and`, puis `or`).
 Les opérateurs logiques exigent des booléens ; les booléens ne sont pas acceptés
 comme nombres dans les opérations arithmétiques.
 
-Les conditions `if/else`, les boucles, les fonctions, les objets, les imports,
-la compilation native et la machine virtuelle ne sont pas encore implémentés.
-Ils seront ajoutés par étapes, après validation de leur grammaire.
+Les blocs conditionnels `if/else` sont maintenant exécutés. La condition doit
+produire un booléen et les blocs utilisent les accolades `{}`. Les blocs peuvent
+être imbriqués.
+
+Les boucles `times` (répétition d'un nombre entier de fois) et `while` (tant
+qu'une condition booléenne reste vraie) sont également prises en charge. Le
+prototype limite chaque boucle à 100 000 itérations pour éviter les blocages
+accidentels.
+
+Les fonctions, les objets, les imports, la compilation native et la machine
+virtuelle restent à implémenter par étapes.
 
 ## Lancer le prototype
 
