@@ -119,7 +119,11 @@ class Runtime:
                 previous = target.get(statement.variable)
                 self._loop_depth += 1
                 try:
+                    iterations = 0
                     for item in collection:
+                        if iterations >= MAX_LOOP_ITERATIONS:
+                            raise RuntimeErrorNOVA("La boucle dépasse la limite de sécurité du prototype.")
+                        iterations += 1
                         target[statement.variable] = item
                         try:
                             self._execute_statements(statement.body)
@@ -338,6 +342,8 @@ class Runtime:
 
         self._scopes.append(local_scope)
         self._call_depth += 1
+        caller_loop_depth = self._loop_depth
+        self._loop_depth = 0
         returned = False
         result: Value = None
         try:
@@ -348,6 +354,7 @@ class Runtime:
                 result = signal.value
         finally:
             self._call_depth -= 1
+            self._loop_depth = caller_loop_depth
             self._scopes.pop()
 
         if declaration.return_type == "Nothing":
