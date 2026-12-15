@@ -4,6 +4,8 @@ from .parser import (
     BooleanLiteral,
     BinaryExpression,
     Expression,
+    IfStatement,
+    Statement,
     NumberLiteral,
     TextLiteral,
     UnaryExpression,
