@@ -1,0 +1,7 @@
+export fn doubler(nombre: $) returns $ {
+    result nombre * <$2>
+}
+
+export fn carre(nombre: $) returns $ {
+    result doubler(nombre) * nombre
+}
