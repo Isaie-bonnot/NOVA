@@ -446,8 +446,8 @@ class Parser:
                     default_value = self._parse_expression()
                 if any(existing.name == parameter.value for existing in parameters):
                     raise ParserError(f"Paramètre dupliqué : '{parameter.value}'.")
-                if default_value is not None and any(
-                    existing.default_value is None for existing in parameters
+                if default_value is None and any(
+                    existing.default_value is not None for existing in parameters
                 ):
                     raise ParserError(
                         "Les paramètres obligatoires doivent précéder les paramètres avec valeur par défaut."
