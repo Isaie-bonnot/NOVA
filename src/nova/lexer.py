@@ -5,7 +5,7 @@ from enum import Enum, auto
 
 class TokenKind(Enum):
     IDENTIFIER = auto()
-    EQUALS = auto()
+    EQUALS = auto()\n    EQUAL_EQUAL = auto()
     TEXT = auto()
     NUMBER = auto()
     TYPE_NUMBER = auto()
