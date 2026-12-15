@@ -1,0 +1,173 @@
+# Spécification de NOVA — brouillon
+
+> Version de travail. Ce document rassemble les décisions déjà prises pendant la conception. Il ne constitue pas encore une spécification complète : certains points sont volontairement marqués « à définir ».
+
+## 1. Identité et objectifs
+
+NOVA est un langage généraliste, à typage fort, avec un modèle d'exécution hybride. Il vise plusieurs plateformes et plusieurs domaines : web, applications, systèmes, jeux et bibliothèques.
+
+Objectifs techniques retenus :
+- interprétation pendant le développement et compilation pour les performances ;
+- sorties natives et bytecode exécuté par une machine virtuelle ;
+- gestion mémoire automatique par défaut, avec contrôle manuel possible ;
+- multithreading et programmation asynchrone ;
+- gestionnaire officiel de paquets ;
+- tests, couverture de code, débogueur et diagnostics détaillés ;
+- auto-hébergement du compilateur à terme.
+
+## 2. Fichiers et formats
+
+- Un fichier principal déclare son format.
+- Un projet peut avoir plusieurs points d'entrée principaux, par exemple pour des cibles différentes.
+- Un fichier secondaire peut hériter du format de son fichier principal.
+- Les blocs utilisent les accolades `{}`.
+- Les formats prédéfinis et les formats personnalisés sont prévus. La liste définitive des formats reste à confirmer.
+
+Exemple conceptuel, non définitif :
+
+```nova
+format = <web>
+```
+
+## 3. Syntaxe générale
+
+### Commentaires
+
+Commentaire sur une ligne :
+
+```nova
+# commentaire #
+```
+
+Commentaire multiligne :
+
+```nova
+#! commentaire
+   sur plusieurs lignes !#
+```
+
+### Sensibilité à la casse
+
+Les identifiants sont sensibles à la casse : `nom`, `Nom` et `NOM` sont différents.
+
+### Séparation des instructions
+
+Les retours à la ligne séparent les instructions. Les points-virgules ne sont pas requis.
+
+### Valeurs
+
+Les chaînes utilisent le préfixe `@` et les nombres le préfixe `$`, à l'intérieur de chevrons :
+
+```nova
+nom = <@Isaïe>
+age = <$14>
+```
+
+Les valeurs personnalisées n'ont pas de préfixe et doivent être déclarées dans la configuration du format :
+
+```nova
+etat = <actif>
+```
+
+Les détails d'échappement des caractères spéciaux dans les chaînes restent à définir.
+
+## 4. Variables et constantes
+
+Une variable est créée par affectation :
+
+```nova
+nom = <@Isaïe>
+age = <$14>
+```
+
+- Le type d'une variable est fixé à sa création.
+- Les constantes utilisent `const`.
+- Les portées locales et globales existent.
+- Le mot-clé `global` déclare une variable globale.
+- `delete` supprime une variable.
+
+## 5. Fonctions
+
+Les fonctions sont déclarées avec `fn`. Les paramètres sont typés explicitement et le type de retour est annoncé avec `returns`.
+
+```nova
+fn additionner(a: $, b: $) returns $ {
+    result a + b
+}
+```
+
+Une fonction sans valeur de retour déclare `returns Nothing`.
+
+Décisions retenues :
+- récursivité autorisée ;
+- fonctions anonymes non prévues ;
+- surcharge autorisée lorsque les types des paramètres diffèrent ;
+- paramètres par défaut autorisés ;
+- arguments nommés autorisés lors de l'appel.
+
+## 6. Objets et types personnalisés
+
+Les types personnalisés peuvent :
+- déclarer des propriétés typées ;
+- définir des méthodes avec `fn` ;
+- utiliser `extends` pour l'héritage, y compris multiple ;
+- définir des niveaux de visibilité `public`, `private` et `protected`.
+
+La visibilité par défaut est `private`.
+
+Les propriétés sont obligatoires à la création d'un objet. Elles peuvent ensuite être modifiées en respectant leur type.
+
+Un constructeur personnalisé peut être défini ; en son absence, une initialisation automatique est prévue.
+
+Accès et modification :
+- lecture d'une propriété avec `get(objet, propriete)` ;
+- modification avec un bloc portant le nom de l'objet.
+
+Comparaison :
+- `==` compare les valeurs ;
+- `===` compare l'identité des objets.
+
+La résolution des conflits de propriétés en cas d'héritage multiple reste à définir.
+
+## 7. Conditions et erreurs
+
+- Conditions : `if` / `else`.
+- Opérateurs booléens : `and`, `or`, `not`.
+- Booléens : `true`, `false`.
+- Gestion des erreurs : blocs `check` et `error`.
+
+## 8. Boucles et listes
+
+Boucles retenues :
+- `loop element in collection` pour parcourir une collection ;
+- `times` pour répéter un nombre défini de fois ;
+- `while` pour une boucle conditionnelle ;
+- `break` pour sortir d'une boucle ;
+- `skip` pour passer à l'itération suivante.
+
+Les listes utilisent un bloc `list`. Elles peuvent être homogènes ou hétérogènes selon leur type déclaré. L'indexation utilise des accolades, par exemple `nombres{0}`. L'ajout d'un élément utilise un bloc avec `add`.
+
+La syntaxe définitive des types de listes et les règles d'indexation restent à préciser.
+
+## 9. Modules
+
+- Import : `import nom_module`.
+- Export : `export`.
+
+## 10. À définir avant une spécification stable
+
+- grammaire complète et priorités des opérateurs ;
+- syntaxe exacte des formats et de leur configuration ;
+- déclaration et syntaxe des types de listes ;
+- résolution des conflits d'héritage multiple ;
+- règles précises de conversion et d'inférence des types ;
+- modèle exact des exceptions et erreurs ;
+- bibliothèques standard et API ;
+- règles mémoire et sécurité détaillées ;
+- système de paquets et de dépendances ;
+- cibles et ABI de compilation ;
+- syntaxe exacte de `async` / `await` et des threads ;
+- système de tests ;
+- syntaxe de débogage et de métadonnées.
+
+Les exemples de ce document sont des exemples de conception, pas encore une grammaire validée par un compilateur.
