@@ -193,6 +193,8 @@ class Parser:
     def __init__(self, tokens: list[Token]) -> None:
         self.tokens = tokens
         self.position = 0
+        self._allow_object_literals = True
+        self._allow_named_index = True
 
     def parse(self) -> list[Statement]:
         statements = self._parse_statements(TokenKind.EOF)
@@ -460,13 +462,13 @@ class Parser:
 
     def _parse_times(self) -> RepeatStatement:
         keyword = self._expect(TokenKind.TIMES, "Mot-clé 'times' attendu.")
-        count = self._parse_expression()
+        count = self._parse_control_expression()
         body = self._parse_block("après 'times'")
         return RepeatStatement(count, body, keyword.line)
 
     def _parse_while(self) -> WhileStatement:
         keyword = self._expect(TokenKind.WHILE, "Mot-clé 'while' attendu.")
-        condition = self._parse_expression()
+        condition = self._parse_control_expression()
         body = self._parse_block("après 'while'")
         return WhileStatement(condition, body, keyword.line)
 
@@ -479,7 +481,7 @@ class Parser:
 
     def _parse_if(self) -> IfStatement:
         keyword = self._expect(TokenKind.IF, "Mot-clé 'if' attendu.")
-        condition = self._parse_expression()
+        condition = self._parse_control_expression()
         self._expect(TokenKind.LEFT_BRACE, "Accolade ouvrante '{' attendue après la condition.")
         self._skip_newlines()
         then_body = self._parse_statements(TokenKind.RIGHT_BRACE)
@@ -509,6 +511,17 @@ class Parser:
                 f"Fin de ligne attendue à la ligne {token.line}, colonne {token.column}."
             )
         return Assignment(name.value, expression, name.line)
+
+    def _parse_control_expression(self) -> Expression:
+        previous_object_mode = self._allow_object_literals
+        previous_named_index = self._allow_named_index
+        self._allow_object_literals = False
+        self._allow_named_index = False
+        try:
+            return self._parse_expression()
+        finally:
+            self._allow_object_literals = previous_object_mode
+            self._allow_named_index = previous_named_index
 
     def _parse_expression(self) -> Expression:
         return self._parse_or()
@@ -605,12 +618,17 @@ class Parser:
         if self._match(TokenKind.TEXT):
             return TextLiteral(token.value)
         if self._match(TokenKind.IDENTIFIER):
-            if self._is_object_literal_ahead():
+            if self._allow_object_literals and self._is_object_literal_ahead():
                 return self._parse_object_literal(token.value)
+            next_index_kind = self.tokens[self.position + 1].kind
             if (
                 self._current().kind is TokenKind.LEFT_BRACE
-                and self.tokens[self.position + 1].kind in (
-                    TokenKind.INDEX_NUMBER, TokenKind.NUMBER, TokenKind.IDENTIFIER
+                and (
+                    next_index_kind in (TokenKind.INDEX_NUMBER, TokenKind.NUMBER)
+                    or (
+                        self._allow_named_index
+                        and next_index_kind is TokenKind.IDENTIFIER
+                    )
                 )
             ):
                 self.position += 1
