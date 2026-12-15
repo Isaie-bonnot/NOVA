@@ -15,6 +15,11 @@ class TextLiteral:
 
 
 @dataclass(frozen=True)
+class VariableReference:
+    name: str
+
+
+@dataclass(frozen=True)
 class UnaryExpression:
     operator: str
     operand: "Expression"
@@ -27,7 +32,7 @@ class BinaryExpression:
     right: "Expression"
 
 
-Expression = NumberLiteral | TextLiteral | UnaryExpression | BinaryExpression
+Expression = NumberLiteral | TextLiteral | VariableReference | UnaryExpression | BinaryExpression
 
 
 @dataclass(frozen=True)
@@ -106,6 +111,9 @@ class Parser:
 
         if self._match(TokenKind.TEXT):
             return TextLiteral(token.value)
+
+        if self._match(TokenKind.IDENTIFIER):
+            return VariableReference(token.value)
 
         if self._match(TokenKind.LEFT_PAREN):
             expression = self._parse_expression()
