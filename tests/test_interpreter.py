@@ -543,6 +543,120 @@ check {
         with self.assertRaisesRegex(RuntimeErrorNOVA, "Variable inconnue"):
             self.run_source(source)
 
+    def test_function_overloads_by_parameter_type(self):
+        source = """fn convertir(valeur: $) returns @ {
+    result <@nombre>
+}
+fn convertir(valeur: @) returns @ {
+    result valeur
+}
+a = convertir(<$5>)
+b = convertir(<@texte>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["a"], "nombre")
+        self.assertEqual(result["b"], "texte")
+
+    def test_function_default_parameter(self):
+        source = """fn multiplier(a: $, b: $ = <$2>) returns $ {
+    result a * b
+}
+a = multiplier(<$3>)
+b = multiplier(<$3>, <$4>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["a"], 6)
+        self.assertEqual(result["b"], 12)
+
+    def test_named_arguments_can_be_reordered(self):
+        source = """fn soustraire(a: $, b: $) returns $ {
+    result a - b
+}
+resultat = soustraire(b = <$2>, a = <$9>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["resultat"], 7)
+
+    def test_named_arguments_can_skip_default_parameter(self):
+        source = """fn additionner(a: $, b: $ = <$2>, c: $ = <$3>) returns $ {
+    result a + b + c
+}
+resultat = additionner(a = <$1>, c = <$10>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["resultat"], 13)
+
+    def test_default_parameter_can_reference_previous_parameter(self):
+        source = """fn doubler(a: $, b: $ = a) returns $ {
+    result a + b
+}
+resultat = doubler(<$6>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["resultat"], 12)
+
+    def test_duplicate_function_signature_is_rejected(self):
+        source = """fn convertir(valeur: $) returns $ {
+    result valeur
+}
+fn convertir(autre: $) returns $ {
+    result autre
+}"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "surcharge.*existe déjà"):
+            self.run_source(source)
+
+    def test_named_argument_unknown_name_is_rejected(self):
+        source = """fn convertir(valeur: $) returns $ {
+    result valeur
+}
+sortie = convertir(inconnu = <$1>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Arguments invalides"):
+            self.run_source(source)
+
+    def test_named_argument_duplicate_is_rejected(self):
+        source = """fn additionner(a: $, b: $) returns $ {
+    result a + b
+}
+sortie = additionner(a = <$1>, a = <$2>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Arguments invalides"):
+            self.run_source(source)
+
+    def test_missing_required_argument_is_rejected(self):
+        source = """fn additionner(a: $, b: $) returns $ {
+    result a + b
+}
+sortie = additionner(<$1>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Arguments invalides"):
+            self.run_source(source)
+
+    def test_positional_argument_after_named_is_rejected(self):
+        source = """fn additionner(a: $, b: $) returns $ {
+    result a + b
+}
+sortie = additionner(a = <$1>, <$2>)"""
+        with self.assertRaisesRegex(ParserError, "arguments positionnels"):
+            self.run_source(source)
+
+    def test_overload_selects_by_custom_object_type(self):
+        source = """type Utilisateur {
+    nom: @
+}
+type Produit {
+    nom: @
+}
+fn nommer(valeur: Utilisateur) returns @ {
+    result <@utilisateur>
+}
+fn nommer(valeur: Produit) returns @ {
+    result <@produit>
+}
+utilisateur = Utilisateur {
+    nom = <@Isaie>
+}
+produit = Produit {
+    nom = <@NOVA>
+}
+a = nommer(utilisateur)
+b = nommer(produit)"""
+        result = self.run_source(source)
+        self.assertEqual(result["a"], "utilisateur")
+        self.assertEqual(result["b"], "produit")
+
     def test_boolean_literals(self):
         result = self.run_source("actif = true\narchive = false")
         self.assertIs(result["actif"], True)
