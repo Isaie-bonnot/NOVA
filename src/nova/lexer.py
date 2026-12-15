@@ -41,6 +41,8 @@ class TokenKind(Enum):
     GLOBAL = auto()
     DELETE = auto()
     TYPE = auto()
+    CHECK = auto()
+    ERROR = auto()
     LEFT_BRACE = auto()
     RIGHT_BRACE = auto()
     NEWLINE = auto()
@@ -209,6 +211,8 @@ class Lexer:
                     "global": TokenKind.GLOBAL,
                     "delete": TokenKind.DELETE,
                     "type": TokenKind.TYPE,
+                    "check": TokenKind.CHECK,
+                    "error": TokenKind.ERROR,
                 }
                 tokens.append(Token(keywords.get(word, TokenKind.IDENTIFIER), word, line_number, start + 1))
                 continue
