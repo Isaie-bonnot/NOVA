@@ -6,6 +6,7 @@ from .parser import (
     NumberLiteral,
     TextLiteral,
     UnaryExpression,
+    VariableReference,
 )
 
 
@@ -42,6 +43,13 @@ class Runtime:
 
         if isinstance(expression, TextLiteral):
             return expression.value
+
+        if isinstance(expression, VariableReference):
+            if expression.name not in self.variables:
+                raise RuntimeErrorNOVA(
+                    f"Variable inconnue : '{expression.name}'."
+                )
+            return self.variables[expression.name]
 
         if isinstance(expression, UnaryExpression):
             value = self._evaluate(expression.operand)
