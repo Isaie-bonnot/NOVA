@@ -260,8 +260,15 @@ class SemanticAnalyzer:
                     type_expression = expression.arguments[1].value
                     if not isinstance(type_expression, TextLiteral) or type_expression.value not in _FIXED_WIDTH_INTEGER_TYPES:
                         self._error("Le type pointé doit être un entier de largeur fixe.", line)
+                    pointee = type_expression.value
+                    actual_variable_type = scope.get(name)
+                    if actual_variable_type is not None and not self._assignable(actual_variable_type, pointee):
+                        self._error(
+                            f"Type de variable incompatible avec le pointeur '{pointee}'.",
+                            line,
+                        )
                     prefix = "ConstPointer_" if expression.name == "ref_const_as" else "Pointer_"
-                    return prefix + type_expression.value
+                    return prefix + pointee
                 return "ConstPointer" if expression.name == "ref_const" else "Pointer"
             if expression.name == "deref":
                 if len(expression.arguments) != 1 or expression.arguments[0].name is not None:
@@ -286,6 +293,13 @@ class SemanticAnalyzer:
                 if pointer_type != "Pointer" and not (pointer_type and pointer_type.startswith("Pointer_")):
                     self._error("'store' attend une valeur de type Pointer en premier argument (pointeur modifiable).", line)
                 actual = self._infer(expression.arguments[1].value, scope, line)
+                if pointer_type and pointer_type.startswith("Pointer_"):
+                    pointee_type = pointer_type[8:]
+                    if actual is not None and not self._assignable(actual, pointee_type):
+                        self._error(
+                            f"Type incompatible avec le type pointé '{pointee_type}'.",
+                            line,
+                        )
                 if (
                     isinstance(pointer_expression, CallExpression)
                     and pointer_expression.name == "ref"
