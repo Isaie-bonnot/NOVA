@@ -23,6 +23,7 @@ from .parser import (
     IfStatement,
     IndexExpression,
     ListLiteral,
+    NullLiteral,
     NumberLiteral,
     RepeatStatement,
     ResultStatement,
@@ -461,6 +462,8 @@ class Runtime:
     def _evaluate(self, expression: Expression) -> Value:
         if isinstance(expression, BooleanLiteral):
             return expression.value
+        if isinstance(expression, NullLiteral):
+            return None
         if isinstance(expression, NumberLiteral):
             return expression.value
         if isinstance(expression, TextLiteral):
@@ -933,6 +936,8 @@ class Runtime:
         return None
 
     def _matches_type(self, value: Value, expected: str) -> bool:
+        if expected.endswith("*"):
+            return value is None
         if expected == "$":
             return isinstance(value, (int, float)) and not isinstance(value, bool)
         if expected in _FIXED_WIDTH_INTEGER_BITS:
@@ -947,7 +952,9 @@ class Runtime:
         return False
 
     def _check_type(self, value: Value, expected: str, context: str) -> None:
-        if expected == "$":
+        if expected.endswith("*"):
+            valid = value is None
+        elif expected == "$":
             valid = isinstance(value, (int, float)) and not isinstance(value, bool)
         elif expected in _FIXED_WIDTH_INTEGER_BITS:
             valid = _fits_fixed_width_integer(value, expected)
