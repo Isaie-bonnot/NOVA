@@ -54,9 +54,9 @@ reconnus. Les expressions numériques prennent en charge :
 - signes unaires `+` et `-`.
 
 La multiplication et la division sont prioritaires sur l'addition et la
-soustraction. Les parenthèses permettent de modifier cet ordre. Les variables
-conservent leur type après leur création. Les opérations arithmétiques sont
-réservées aux nombres.
+soustraction. Les parenthèses permettent de modifier cet ordre. Les variables conservent leur type après leur création. L'opérateur `+`
+additionne deux nombres ou concatène deux textes ; les autres opérations
+arithmétiques sont réservées aux nombres.
 
 Les booléens `true` et `false` sont pris en charge, ainsi que les opérateurs
 logiques `not`, `and` et `or` (avec `not` prioritaire sur `and`, puis `or`).
@@ -81,7 +81,7 @@ valeurs renvoyées sont vérifiés. `returns Nothing` permet une fonction sans
 valeur de retour, appelée comme instruction autonome.
 
 L'opérateur `==` compare les valeurs de même type. La comparaison d'identité
-`===` n'est pas encore implémentée.
+`===` vérifie que deux références désignent la même instance d'objet.
 
 Les listes sont disponibles avec le littéral `list { ... }`, l'accès par
 index `nombres{0}` et l'ajout via un bloc `nombres { add = ... }`. Le prototype
@@ -101,12 +101,21 @@ la modification ou la suppression d'une variable globale. `delete nom` supprime
 une variable de la portée correspondante ; une fonction doit déclarer `global`
 avant de supprimer une variable globale.
 
-Les types personnalisés utilisent provisoirement `type Nom { propriete: Type }`.
-Les objets sont créés avec `Nom { propriete = valeur }`. Toutes les propriétés
-déclarées sont obligatoires et leurs types sont vérifiés. `get(objet, <@propriete>)`
-lit une propriété ; un bloc `objet { propriete = valeur }` la modifie en respectant
-son type. `==` compare les valeurs des objets et `===` vérifie leur identité.
-L'héritage, les méthodes et les niveaux de visibilité restent à implémenter.
+Les types personnalisés utilisent `type Nom { propriete: Type }`. Les objets
+sont créés avec `Nom { propriete = valeur }`. Toutes les propriétés héritées et
+déclarées sont obligatoires et leurs types sont vérifiés. `get(objet,
+<@propriete>)` lit une propriété ; un bloc `objet { propriete = valeur }` la
+modifie. Les modifications sont validées intégralement avant application, afin
+d'éviter un état partiellement modifié en cas d'erreur.
+
+Les méthodes sont déclarées avec `fn Type.methode(...)` et appelées avec
+`objet.methode(...)`. L'instance est disponible dans la méthode via `self`.
+Les types prennent en charge l'héritage multiple avec
+`type Enfant extends ParentA, ParentB { ... }`. Les propriétés identiques de
+plusieurs parents sont fusionnées si leurs types correspondent ; les conflits
+de types sont refusés. La résolution des méthodes privilégie le type enfant,
+puis les parents de gauche à droite. Les appels surchargés choisissent le type
+le plus spécifique ; les parents incomparables produisent une ambiguïté.
 
 La gestion d'erreurs utilise `check { ... } error { ... }`. Si une erreur
 d'exécution NOVA se produit dans le bloc `check`, le bloc `error` est exécuté.
@@ -119,8 +128,13 @@ diffèrent. Les paramètres finaux peuvent recevoir une valeur par défaut avec
 `calculer(b = <$2>, a = <$1>)`. Les arguments positionnels doivent précéder
 les arguments nommés.
 
-Les imports, la compilation native et la machine virtuelle restent
-à implémenter par étapes.
+Les modules locaux utilisent `import outils` et les fonctions exportées
+utilisent `export fn`. Le chargeur prend en charge les imports imbriqués,
+qualifie les appels par espace de noms, évite les chargements répétés et détecte
+les cycles d'import. Les modules restent limités au dossier du fichier principal.
+
+La compilation native, le bytecode et la machine virtuelle restent à
+implémenter par étapes.
 
 ## Lancer le prototype
 
