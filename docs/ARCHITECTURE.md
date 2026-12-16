@@ -24,6 +24,9 @@ Lexer       transforme le texte en tokens
 Parser      construit un arbre d'expressions (AST)
     |
     v
+Semantic    valide les déclarations, types et héritages
+    |
+    v
 Runtime    évalue les expressions et exécute les instructions
     |
     v
@@ -145,3 +148,16 @@ python -m pip install -e .
 nova examples/hello.nova
 python -m unittest discover -s tests
 ```
+
+
+## Analyse sémantique
+
+Le module `src/nova/semantic.py` réalise une première passe avant l'exécution
+depuis la CLI. Il vérifie les déclarations de types, les types parents et les
+cycles d'héritage, les types utilisés dans les propriétés et signatures, ainsi
+que les signatures de fonctions dupliquées. Les contrôles du runtime restent
+actifs comme seconde ligne de défense.
+
+Cette première passe est volontairement limitée aux déclarations. L'inférence
+de types des expressions, la résolution complète des noms et les diagnostics
+avec fichier/colonne seront ajoutés progressivement.
