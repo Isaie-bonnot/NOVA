@@ -1,4 +1,4 @@
-# Exemple de méthodes et d'héritage multiple
+# Exemple de méthodes et d'héritage multiple #
 
 type Identifiable {
     id: $
