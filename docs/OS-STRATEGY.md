@@ -194,3 +194,8 @@ Un pointeur typé vers une structure peut produire une référence vers un champ
 ## Opérations binaires sur entiers de largeur fixe
 
 NOVA expose `bit_and`, `bit_or`, `bit_xor` et `bit_not`, ainsi que `shift_left` et `shift_right`. Ces opérations exigent un entier signé ou non signé de largeur fixe ; les opérations binaires à deux opérandes imposent le même type. Les décalages vérifient que le nombre de bits est compris entre zéro et largeur moins un. Les décalages à gauche conservent les bits de largeur fixe (troncature modulo la largeur), tandis que les décalages à droite sont arithmétiques pour les types signés et logiques pour les types non signés. Elles servent notamment à manipuler des masques et des drapeaux de registres ; elles ne donnent pas encore accès aux registres matériels.
+
+
+## Manipulation de champs de bits
+
+Les fonctions `bit_test`, `bit_set`, `bit_clear` et `bit_toggle` permettent de lire ou modifier un bit individuel. `extract_bits(value, offset, width)` extrait un champ, tandis que `insert_bits(value, offset, width, field)` remplace ce champ après vérification de sa capacité. Les offsets et largeurs sont contrôlés à l'exécution ; les plages qui dépassent la largeur du type sont refusées. Ces fonctions manipulent des valeurs en mémoire du programme, pas directement des registres matériels.
