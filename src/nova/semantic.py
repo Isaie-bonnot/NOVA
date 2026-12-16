@@ -286,8 +286,8 @@ class SemanticAnalyzer:
                             line,
                         )
                 return "Nothing"
-            if expression.name in ("size_of", "align_of", "offset_of"):
-                expected_count = 2 if expression.name == "offset_of" else 1
+            if expression.name in ("size_of", "align_of", "offset_of", "field_size_of", "field_align_of"):
+                expected_count = 1 if expression.name in ("size_of", "align_of") else 2
                 if len(expression.arguments) != expected_count or any(
                     argument.name is not None
                     or not isinstance(argument.value, TextLiteral)
@@ -301,7 +301,7 @@ class SemanticAnalyzer:
                 type_name = expression.arguments[0].value.value
                 if type_name not in self.types:
                     self._error(f"Type inconnu '{type_name}' dans '{expression.name}'.", line)
-                if expression.name == "offset_of":
+                if expression.name in ("offset_of", "field_size_of", "field_align_of"):
                     field_name = expression.arguments[1].value.value
                     if field_name not in self._properties_for(type_name):
                         self._error(
