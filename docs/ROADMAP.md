@@ -30,6 +30,7 @@ Travaux restants dans cette phase :
 - [x] Calculer la taille, l’alignement et les offsets des structures à champs de largeur définie ;
 - [x] Exposer la taille et l’alignement individuels des champs ;
 - [x] Ajouter une première référence symbolique interprétée avec contrôle de portée ;
+- [x] Ajouter des références symboliques en lecture seule (`ConstPointer`) ;
 - [ ] Définir les pointeurs natifs typés, l’arithmétique, les durées de vie et les blocs unsafe ;
 - [ ] Étendre l'analyse sémantique aux expressions, portées et appels ;
 - séparer progressivement l'analyse sémantique du runtime ;
