@@ -199,3 +199,10 @@ NOVA expose `bit_and`, `bit_or`, `bit_xor` et `bit_not`, ainsi que `shift_left` 
 ## Manipulation de champs de bits
 
 Les fonctions `bit_test`, `bit_set`, `bit_clear` et `bit_toggle` permettent de lire ou modifier un bit individuel. `extract_bits(value, offset, width)` extrait un champ, tandis que `insert_bits(value, offset, width, field)` remplace ce champ après vérification de sa capacité. Les offsets et largeurs sont contrôlés à l'exécution ; les plages qui dépassent la largeur du type sont refusées. Ces fonctions manipulent des valeurs en mémoire du programme, pas directement des registres matériels.
+
+
+## Conversion d’ordre des octets
+
+Le bootstrap expose `byte_swap(valeur)` pour inverser l’ordre des octets d’un entier de largeur fixe (`u16` à `u64`, `i16` à `i64`, ainsi que `u8`/`i8`, pour lesquels l’opération est sans effet). Le résultat conserve exactement le type signé ou non signé d’origine. Pour les entiers signés, les bits sont inversés sur la largeur déclarée puis réinterprétés en complément à deux.
+
+Cette primitive est indépendante de l’endianness de la machine hôte : elle effectue explicitement un échange d’octets. Elle constitue une brique pour les conversions de protocoles et formats binaires ; les fonctions de sérialisation/désérialisation en tableaux d’octets et les conventions propres à une cible native restent à implémenter.

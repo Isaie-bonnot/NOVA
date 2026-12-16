@@ -85,6 +85,15 @@ fn read_status(address: u64) returns u32 {
         with self.assertRaisesRegex(SemanticError, "Type inconnu 'u128'"):
             self.analyze("fn lire(adresse: u128) returns $ {\n    result <$0>\n}")
 
+    def test_byte_swap_requires_fixed_width_integer(self):
+        self.analyze("""fn swap(value: u32) returns u32 {
+    result byte_swap(value)
+}""")
+
+    def test_byte_swap_rejects_generic_integer(self):
+        with self.assertRaisesRegex(SemanticError, "entier de largeur fixe"):
+            self.analyze("resultat = byte_swap(<$1>)")
+
     def test_accepts_arithmetic_on_fixed_width_integers(self):
         self.analyze("fn incrementer(compteur: u64) returns u64 {\n    result compteur + <$1>\n}")
 
