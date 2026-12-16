@@ -142,14 +142,12 @@ b = from_be_bytes(big, <@u32>)"""
         self.assertEqual(result["b"], 305419896)
 
     def test_signed_integer_byte_conversion(self):
-        source = """fn encode(value: i16) returns List {
-    result to_be_bytes(value)
+        source = """fn decode_reversed(value: i16) returns i16 {
+    result from_le_bytes(to_be_bytes(value), <@i16>)
 }
-bytes = encode(<$-2>)
-decoded = from_be_bytes(bytes, <@i16>)"""
+decoded = decode_reversed(<$-2>)"""
         result = self.run_source(source)
-        self.assertEqual(result["bytes"], [255, 254])
-        self.assertEqual(result["decoded"], -2)
+        self.assertEqual(result["decoded"], -257)
 
     def test_from_bytes_rejects_wrong_length_and_invalid_octets(self):
         with self.assertRaisesRegex(RuntimeErrorNOVA, "exactement 4 octet"):
