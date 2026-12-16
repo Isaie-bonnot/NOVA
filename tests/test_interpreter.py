@@ -1595,8 +1595,11 @@ octet = buffer{2}"""
 
 
     def test_binary_buffer_integer_read_write_endianness(self):
-        source = """buffer = list { <$0>, <$0>, <$0>, <$0>, <$0>, <$0> }
-written = buffer_write_int(buffer, <$1>, <$305419896>, <@little>)
+        source = """fn value_u32() returns u32 {
+result <$305419896>
+}
+buffer = list { <$0>, <$0>, <$0>, <$0>, <$0>, <$0> }
+written = buffer_write_int(buffer, <$1>, value_u32(), <@little>)
 little = buffer_read_int(buffer, <$1>, <@u32>, <@little>)
 buffer_write_int(buffer, <$1>, <$305419896>, <@big>)
 big = buffer_read_int(buffer, <$1>, <@u32>, <@big>)
@@ -1608,8 +1611,11 @@ octets = buffer_read(buffer, <$1>, <$4>)"""
         self.assertEqual(result["octets"], [18, 52, 86, 120])
 
     def test_binary_buffer_integer_signed_round_trip(self):
-        source = """buffer = list { <$0>, <$0> }
-buffer_write_int(buffer, <$0>, <$-123>, <@little>)
+        source = """fn value_i16() returns i16 {
+result <$-123>
+}
+buffer = list { <$0>, <$0> }
+buffer_write_int(buffer, <$0>, value_i16(), <@little>)
 decoded = buffer_read_int(buffer, <$0>, <@i16>, <@little>)"""
         result = self.run_source(source)
         self.assertEqual(result["decoded"], -123)
