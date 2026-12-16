@@ -627,8 +627,18 @@ class Runtime:
                 if not isinstance(type_expression, TextLiteral):
                     raise RuntimeErrorNOVA("Le type pointé doit être fourni sous forme de texte.")
                 pointee_type = type_expression.value
-                if pointee_type not in _FIXED_WIDTH_INTEGER_BITS or not _fits_fixed_width_integer(scope[target.name], pointee_type):
-                    raise RuntimeErrorNOVA("La variable ne correspond pas au type entier pointé demandé.")
+                current_value = scope[target.name]
+                if pointee_type in _FIXED_WIDTH_INTEGER_BITS:
+                    compatible = _fits_fixed_width_integer(current_value, pointee_type)
+                elif pointee_type in self.types:
+                    compatible = (
+                        isinstance(current_value, ObjectValue)
+                        and self._is_subtype(current_value.type_name, pointee_type)
+                    )
+                else:
+                    compatible = False
+                if not compatible:
+                    raise RuntimeErrorNOVA("La variable ne correspond pas au type pointé demandé.")
             is_constant = target.name in self._constant_names_for_scope(scope)
             if is_constant and not is_const_call:
                 raise RuntimeErrorNOVA("Impossible de créer une référence modifiable vers une constante.")
@@ -659,8 +669,18 @@ class Runtime:
         if value is None:
             raise RuntimeErrorNOVA("Une référence ne peut pas recevoir Nothing.")
         previous = reference.scope[reference.name]
-        if reference.pointee_type is not None and not _fits_fixed_width_integer(value, reference.pointee_type):
-            raise RuntimeErrorNOVA("La valeur écrite dépasse les limites du type pointé.")
+        if reference.pointee_type is not None:
+            if reference.pointee_type in _FIXED_WIDTH_INTEGER_BITS:
+                compatible = _fits_fixed_width_integer(value, reference.pointee_type)
+            elif reference.pointee_type in self.types:
+                compatible = (
+                    isinstance(value, ObjectValue)
+                    and self._is_subtype(value.type_name, reference.pointee_type)
+                )
+            else:
+                compatible = False
+            if not compatible:
+                raise RuntimeErrorNOVA("La valeur écrite ne respecte pas le type pointé.")
         if type(previous) is not type(value):
             raise RuntimeErrorNOVA(
                 f"Type incompatible lors de l'écriture via la référence '{reference.name}'."
