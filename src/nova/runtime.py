@@ -534,6 +534,8 @@ class Runtime:
         if isinstance(expression, CallExpression):
             if expression.name == "get":
                 return self._get_property(expression)
+            if expression.name in ("buffer_size", "buffer_read", "buffer_write", "buffer_append"):
+                return self._buffer_builtin(expression)
             if expression.name in ("to_le_bytes", "to_be_bytes", "from_le_bytes", "from_be_bytes"):
                 return self._byte_array_builtin(expression)
             if expression.name in ("byte_swap", "bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right", "bit_test", "bit_set", "bit_clear", "bit_toggle", "extract_bits", "insert_bits"):
@@ -1139,6 +1141,64 @@ class Runtime:
             raise RuntimeErrorNOVA("Chaque élément de la liste doit être un octet compris entre 0 et 255.")
         byteorder = "little" if call.name == "from_le_bytes" else "big"
         return int.from_bytes(bytes(raw_bytes), byteorder, signed=type_name.startswith("i"))
+
+    def _buffer_builtin(self, call: CallExpression) -> Value:
+        counts = {"buffer_size": 1, "buffer_read": 3, "buffer_write": 3, "buffer_append": 2}
+        expected = counts[call.name]
+        if len(call.arguments) != expected or any(
+            argument.name is not None for argument in call.arguments
+        ):
+            raise RuntimeErrorNOVA(
+                f"'{call.name}' attend {expected} argument(s) positionnel(s)."
+            )
+        buffer = self._evaluate(call.arguments[0].value)
+        if not isinstance(buffer, list):
+            raise RuntimeErrorNOVA(f"Le premier argument de '{call.name}' doit être une liste d'octets.")
+        if any(
+            isinstance(byte, bool) or not isinstance(byte, int) or byte < 0 or byte > 255
+            for byte in buffer
+        ):
+            raise RuntimeErrorNOVA("Le tampon contient une valeur qui n'est pas un octet (0 à 255).")
+        if call.name == "buffer_size":
+            return len(buffer)
+
+        if call.name == "buffer_append":
+            additions = self._evaluate(call.arguments[1].value)
+            if not isinstance(additions, list):
+                raise RuntimeErrorNOVA("Les octets à ajouter doivent être fournis dans une liste.")
+            if any(
+                isinstance(byte, bool) or not isinstance(byte, int) or byte < 0 or byte > 255
+                for byte in additions
+            ):
+                raise RuntimeErrorNOVA("Chaque élément ajouté doit être un octet compris entre 0 et 255.")
+            buffer.extend(additions)
+            return len(buffer)
+
+        offset = self._evaluate(call.arguments[1].value)
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+            raise RuntimeErrorNOVA("L'offset du tampon doit être un entier positif ou nul.")
+        if call.name == "buffer_read":
+            length = self._evaluate(call.arguments[2].value)
+            if isinstance(length, bool) or not isinstance(length, int) or length < 0:
+                raise RuntimeErrorNOVA("La longueur à lire doit être un entier positif ou nul.")
+            end = offset + length
+            if end > len(buffer):
+                raise RuntimeErrorNOVA("Lecture du tampon hors limites.")
+            return list(buffer[offset:end])
+
+        additions = self._evaluate(call.arguments[2].value)
+        if not isinstance(additions, list):
+            raise RuntimeErrorNOVA("Les octets à écrire doivent être fournis dans une liste.")
+        if any(
+            isinstance(byte, bool) or not isinstance(byte, int) or byte < 0 or byte > 255
+            for byte in additions
+        ):
+            raise RuntimeErrorNOVA("Chaque octet écrit doit être compris entre 0 et 255.")
+        end = offset + len(additions)
+        if end > len(buffer):
+            raise RuntimeErrorNOVA("Écriture du tampon hors limites : agrandissez-le avec 'buffer_append'.")
+        buffer[offset:end] = additions
+        return len(additions)
 
     def _normalize_fixed_width_result(self, value: int, type_name: str) -> int:
         bits = _FIXED_WIDTH_INTEGER_BITS[type_name]

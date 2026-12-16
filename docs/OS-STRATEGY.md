@@ -216,3 +216,26 @@ Le bootstrap expose quatre conversions explicites :
 - `from_le_bytes(bytes, <@u32>)` et `from_be_bytes(bytes, <@u32>)` reconstruisent un entier selon l’ordre des octets et le type cible demandé.
 
 La taille de la liste doit correspondre exactement à la largeur du type (par exemple quatre octets pour `u32`). Chaque élément doit être un entier compris entre 0 et 255. Les types signés utilisent une représentation en complément à deux. Ces primitives manipulent des listes NOVA dans le bootstrap interprété ; elles ne lisent pas directement la mémoire ni les périphériques et ne remplacent pas encore une couche native de sérialisation.
+
+
+## Tampons binaires contrôlés
+
+Le bootstrap ajoute quatre primitives qui manipulent une liste d'octets comme tampon binaire :
+
+- `buffer_size(buffer)` renvoie le nombre d'octets ;
+- `buffer_read(buffer, offset, length)` renvoie une copie de la zone demandée ;
+- `buffer_write(buffer, offset, bytes)` remplace une zone existante sans changer la taille ;
+- `buffer_append(buffer, bytes)` ajoute des octets à la fin.
+
+Les offsets et longueurs doivent être des entiers positifs ou nuls. Les lectures et écritures hors limites sont refusées. Chaque octet doit être compris entre 0 et 255. Une écriture ne peut pas agrandir implicitement le tampon : il faut utiliser `buffer_append` explicitement.
+
+Exemple :
+
+```nova
+packet = list { <$0>, <$0>, <$0>, <$0> }
+buffer_write(packet, <$1>, to_le_bytes(<$4660>))
+header = buffer_read(packet, <$0>, <$3>)
+size = buffer_size(packet)
+```
+
+Cette API facilite la construction et l'analyse de structures binaires, mais son stockage repose encore sur les listes de l'interpréteur Python. Elle ne représente pas une adresse mémoire native et n'autorise aucun accès matériel direct.
