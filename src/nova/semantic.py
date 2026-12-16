@@ -253,8 +253,9 @@ class SemanticAnalyzer:
         if isinstance(expression, CallExpression):
             for argument in expression.arguments:
                 self._infer(argument.value, scope, line)
-            if expression.name in ("bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right", "bit_test", "bit_set", "bit_clear", "bit_toggle", "extract_bits", "insert_bits"):
+            if expression.name in ("byte_swap", "bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right", "bit_test", "bit_set", "bit_clear", "bit_toggle", "extract_bits", "insert_bits"):
                 counts = {
+                    "byte_swap": 1,
                     "bit_not": 1,
                     "bit_and": 2, "bit_or": 2, "bit_xor": 2,
                     "shift_left": 2, "shift_right": 2,
@@ -275,7 +276,7 @@ class SemanticAnalyzer:
                         f"'{expression.name}' exige un premier argument entier de largeur fixe.",
                         line,
                     )
-                if expression.name == "bit_not":
+                if expression.name in ("byte_swap", "bit_not"):
                     return left_type
                 if expression.name in ("bit_test", "bit_set", "bit_clear", "bit_toggle"):
                     index_type = self._infer(expression.arguments[1].value, scope, line)
