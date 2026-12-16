@@ -1,0 +1,87 @@
+# Cible système et développement de NovaOS
+
+## Objectif
+
+NOVA doit être un langage généraliste capable, à terme, de servir au développement d'applications ordinaires et de composants bas niveau pour un système d'exploitation comme NovaOS.
+
+Le prototype actuel est un interpréteur bootstrap exécuté par Python. Une chaîne de compilation native et une cible système dédiée sont indispensables avant tout usage comme langage de noyau.
+
+## Deux environnements d'exécution
+
+### Profil application
+- Exécution sur un système existant.
+- Bibliothèque standard et services du système disponibles.
+- Accès contrôlé aux fichiers, processus, réseau, interface graphique et périphériques.
+- Gestion mémoire automatique par défaut, selon les garanties du runtime.
+- Bytecode/VM ou code natif selon la cible.
+
+### Profil système (freestanding)
+- Aucun système d'exploitation hôte requis à l'exécution.
+- Aucune dépendance implicite à Python, libc ou à une bibliothèque standard complète.
+- Point d'entrée et conventions d'appel explicitement définis par la cible.
+- Contrôle des sections mémoire, de l'alignement et des représentations binaires.
+- Accès matériel via des interfaces et primitives bas niveau clairement délimitées.
+- Possibilité d'appeler de l'assembleur et du C pour les opérations spécifiques à l'architecture.
+- Pas de ramasse-miettes, de threads ou d'allocations dynamiques supposés disponibles avant leur initialisation.
+
+Le profil système doit rendre les dépendances visibles : un service du noyau ne peut pas être utilisé avant son initialisation.
+
+## Capacités de langage à ajouter
+1. Compilation native : génération d'un format objet et liaison avec un linker adapté.
+2. Modèle mémoire : tailles entières explicites, pointeurs/références, alignement, structures à disposition définie et opérations atomiques.
+3. Contrôle bas niveau : blocs unsafe ou équivalent, avec règles strictes et diagnostics.
+4. Interopérabilité ABI : conventions d'appel, symboles exportés/importés et liaison C.
+5. Organisation du binaire : sections, point d'entrée, symboles, options de linkage et script de liaison.
+6. Concurrence : primitives atomiques et synchronisation utilisables sans runtime lourd.
+7. Gestion des erreurs : comportement déterministe compatible avec un environnement sans exceptions ni allocation implicite.
+8. Pilotes : interfaces permettant d'isoler le matériel et de tester les pilotes indépendamment du noyau.
+
+Les détails de syntaxe ne sont pas figés. Ils devront être spécifiés et testés avant d'être considérés comme disponibles.
+
+## Architecture de compilation envisagée
+
+```text
+Code NOVA
+   |
+   v
+Lexer -> Parser -> AST -> Analyse sémantique
+                         |
+                         v
+                  Représentation IR
+                         |
+             +-----------+-----------+
+             |                       |
+             v                       v
+        Bytecode / VM           Code natif
+                                     |
+                              Objet + linker
+                                     |
+                         Binaire application ou noyau
+```
+
+La VM convient au développement rapide et aux applications. Elle ne constitue pas, à elle seule, une solution de démarrage d'un noyau bare-metal. La cible système doit produire un binaire natif conforme à l'architecture matérielle et à son protocole de démarrage.
+
+## Stratégie réaliste pour NovaOS
+
+NOVA n'a pas besoin de tout remplacer dès le premier jour. Une première version de NovaOS peut utiliser une chaîne de démarrage et quelques composants bas niveau écrits en assembleur ou en C, puis intégrer progressivement des modules NOVA natifs.
+
+1. Stabiliser le langage et son analyse sémantique.
+2. Définir une représentation intermédiaire indépendante de la machine.
+3. Construire le bytecode et la VM pour les applications.
+4. Définir une première cible native documentée (architecture et format binaire).
+5. Ajouter les primitives mémoire, ABI et interopérabilité nécessaires au profil système.
+6. Compiler un petit programme freestanding et le tester dans un émulateur.
+7. Développer progressivement les composants du noyau et les pilotes.
+8. Ajouter les services de haut niveau et l'interface graphique.
+9. Réduire les composants écrits en C/assembleur uniquement lorsque les équivalents NOVA sont fiables.
+
+## Critères de validation
+- Spécification précise.
+- Tests unitaires et tests de compilation.
+- Au moins un exemple reproductible.
+- Validation sur la cible ou dans un émulateur adapté.
+- Diagnostics en cas d'utilisation invalide.
+
+## Limites actuelles
+
+Le prototype NOVA possède un lexer, un parser, un AST, un interpréteur et une première analyse sémantique des déclarations. Il ne possède pas encore de compilateur natif, de VM, d'ABI, de modèle de pointeurs ou de cible freestanding. Il ne peut donc pas encore compiler ni démarrer NovaOS.
