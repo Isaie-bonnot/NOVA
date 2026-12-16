@@ -55,6 +55,68 @@ d = Device {
         with self.assertRaisesRegex(RuntimeErrorNOVA, "Type incorrect"):
             self.run_source(source)
 
+    def test_reference_reads_and_writes_variable(self):
+        source = """value = <$10>
+pointer = ref(value)
+before = deref(pointer)
+store(pointer, <$25>)
+after = value"""
+        result = self.run_source(source)
+        self.assertEqual(result["before"], 10)
+        self.assertEqual(result["after"], 25)
+
+    def test_reference_aliases_original_variable(self):
+        source = """value = <$4>
+pointer = ref(value)
+store(pointer, <$9>)
+value = value + <$1>
+observed = deref(pointer)"""
+        self.assertEqual(self.run_source(source)["observed"], 10)
+
+    def test_reference_rejects_non_variable_target(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "directement le nom d'une variable"):
+            self.run_source("pointer = ref(<$5>)")
+
+    def test_reference_rejects_constant_target(self):
+        source = """const value = <$5>
+pointer = ref(value)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "constante 'value'"):
+            self.run_source(source)
+
+    def test_reference_rejects_incompatible_write(self):
+        source = """value = <$5>
+pointer = ref(value)
+store(pointer, <@wrong>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Type incompatible"):
+            self.run_source(source)
+
+    def test_reference_rejects_deleted_target(self):
+        source = """value = <$5>
+pointer = ref(value)
+delete value
+observed = deref(pointer)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "n'existe plus"):
+            self.run_source(source)
+
+    def test_reference_to_local_variable_expires_after_function(self):
+        source = """fn make_pointer() returns Pointer {
+    local = <$5>
+    result ref(local)
+}
+pointer = make_pointer()
+value = deref(pointer)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "portée de 'local' n'est plus active"):
+            self.run_source(source)
+
+    def test_function_can_receive_pointer_parameter(self):
+        source = """fn update(pointer: Pointer) returns Nothing {
+    store(pointer, <$12>)
+}
+value = <$3>
+update(ref(value))
+observed = value"""
+        self.assertEqual(self.run_source(source)["observed"], 12)
+
     def test_size_of_uses_natural_field_alignment(self):
         source = """type Header {
     tag: u8

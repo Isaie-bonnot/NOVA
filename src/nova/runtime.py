@@ -45,7 +45,13 @@ class ObjectValue:
     properties: dict[str, "Value"]
 
 
-Value = str | int | float | bool | list["Value"] | ObjectValue | None
+@dataclass
+class ReferenceValue:
+    scope: dict[str, "Value"]
+    name: str
+
+
+Value = str | int | float | bool | list["Value"] | ObjectValue | ReferenceValue | None
 MAX_LOOP_ITERATIONS = 100_000
 MAX_CALL_DEPTH = 200
 
@@ -519,6 +525,8 @@ class Runtime:
                 return self._get_property(expression)
             if expression.name in ("size_of", "align_of", "offset_of"):
                 return self._memory_layout_builtin(expression)
+            if expression.name in ("ref", "deref", "store"):
+                return self._pointer_builtin(expression)
             return self._call_function(expression)
         if isinstance(expression, UnaryExpression):
             value = self._evaluate(expression.operand)
@@ -588,6 +596,66 @@ class Runtime:
                 return left / right
 
         raise RuntimeErrorNOVA("Expression inconnue dans le moteur NOVA.")
+
+    def _pointer_builtin(self, call: CallExpression) -> Value:
+        expected = 2 if call.name == "store" else 1
+        if len(call.arguments) != expected or any(
+            argument.name is not None for argument in call.arguments
+        ):
+            raise RuntimeErrorNOVA(
+                f"'{call.name}' attend {expected} argument(s) positionnel(s)."
+            )
+
+        if call.name == "ref":
+            target = call.arguments[0].value
+            if not isinstance(target, VariableReference):
+                raise RuntimeErrorNOVA(
+                    "'ref' attend directement le nom d'une variable."
+                )
+            scope = self._find_scope(target.name)
+            if scope is None:
+                raise RuntimeErrorNOVA(
+                    f"Variable inconnue pour créer une référence : '{target.name}'."
+                )
+            if target.name in self._constant_names_for_scope(scope):
+                raise RuntimeErrorNOVA(
+                    f"Impossible de créer une référence modifiable vers la constante '{target.name}'."
+                )
+            return ReferenceValue(scope, target.name)
+
+        reference = self._evaluate(call.arguments[0].value)
+        if not isinstance(reference, ReferenceValue):
+            raise RuntimeErrorNOVA(
+                f"'{call.name}' attend une référence créée avec 'ref'."
+            )
+        if reference.name not in reference.scope:
+            raise RuntimeErrorNOVA(
+                f"Référence invalide : la variable '{reference.name}' n'existe plus."
+            )
+        if reference.scope is not self.variables and not any(
+            reference.scope is scope for scope in self._scopes
+        ):
+            raise RuntimeErrorNOVA(
+                f"Référence invalide : la portée de '{reference.name}' n'est plus active."
+            )
+
+        if call.name == "deref":
+            return reference.scope[reference.name]
+
+        value = self._evaluate(call.arguments[1].value)
+        if value is None:
+            raise RuntimeErrorNOVA("Une référence ne peut pas recevoir Nothing.")
+        previous = reference.scope[reference.name]
+        if type(previous) is not type(value):
+            raise RuntimeErrorNOVA(
+                f"Type incompatible lors de l'écriture via la référence '{reference.name}'."
+            )
+        if reference.name in self._constant_names_for_scope(reference.scope):
+            raise RuntimeErrorNOVA(
+                f"Impossible de modifier la constante '{reference.name}' via une référence."
+            )
+        reference.scope[reference.name] = value
+        return None
 
     def _get_property(self, call: CallExpression) -> Value:
         if len(call.arguments) != 2 or any(
@@ -939,6 +1007,8 @@ class Runtime:
             return _fits_fixed_width_integer(value, expected)
         if expected == "@":
             return isinstance(value, str)
+        if expected == "Pointer":
+            return isinstance(value, ReferenceValue)
         if expected in self.types:
             return (
                 isinstance(value, ObjectValue)
@@ -953,6 +1023,8 @@ class Runtime:
             valid = _fits_fixed_width_integer(value, expected)
         elif expected == "@":
             valid = isinstance(value, str)
+        elif expected == "Pointer":
+            valid = isinstance(value, ReferenceValue)
         elif expected in self.types:
             valid = (
                 isinstance(value, ObjectValue)

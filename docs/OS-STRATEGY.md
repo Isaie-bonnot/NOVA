@@ -139,3 +139,25 @@ base_offset = offset_of(<@UefiMemoryRegion>, <@physical_base>)
 ```
 
 Ces fonctions décrivent une disposition logique calculée par le bootstrap ; elles ne lisent ni n'écrivent la mémoire physique et ne garantissent pas encore la compatibilité avec une ABI native particulière.
+
+
+## Références de variables dans le bootstrap
+
+Le bootstrap interprété propose une première abstraction de référence :
+
+```nova
+value = <$10>
+pointer = ref(value)
+before = deref(pointer)
+store(pointer, <$25>)
+after = value
+```
+
+- `ref(variable)` crée une référence vers une variable existante ;
+- `deref(reference)` lit la valeur référencée ;
+- `store(reference, value)` modifie la variable d'origine, avec vérification du type dynamique ;
+- une référence vers une constante est refusée ;
+- une référence vers une variable supprimée ou une portée locale terminée devient invalide ;
+- les fonctions peuvent recevoir un paramètre de type `Pointer`.
+
+**Limite essentielle :** il s'agit d'une référence symbolique gérée par l'interpréteur Python. Elle ne contient pas d'adresse numérique, ne permet pas de lire/écrire la RAM physique et ne peut pas encore être utilisée pour un pilote ou un noyau. Les pointeurs natifs typés, l'arithmétique de pointeurs, les règles de durée de vie complètes et les blocs `unsafe` restent à concevoir.
