@@ -1594,6 +1594,32 @@ octet = buffer{2}"""
             self.run_source("buffer = list { <$1> }\nzone = buffer_read(buffer, <$0>, <$-1>)")
 
 
+    def test_native_memory_region_allocate_read_write_and_free(self):
+        source = """region = native_region(<$8>, <@read_write>)
+size = native_region_size(region)
+written = native_region_write(region, <$2>, list { <$65>, <$66>, <$67> })
+data = native_region_read(region, <$2>, <$3>)
+released = native_region_free(region)"""
+        result = self.run_source(source)
+        self.assertEqual(result["size"], 8)
+        self.assertEqual(result["written"], 3)
+        self.assertEqual(result["data"], [65, 66, 67])
+        self.assertTrue(result["released"])
+
+    def test_native_memory_region_enforces_permissions_and_bounds(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "permission de lecture"):
+            self.run_source("region = native_region(<$4>, <@write_only>)\ndata = native_region_read(region, <$0>, <$1>)")
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "permission d'écriture"):
+            self.run_source("region = native_region(<$4>, <@read_only>)\nnative_region_write(region, <$0>, list { <$1> })")
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "hors limites"):
+            self.run_source("region = native_region(<$4>, <@read_write>)\nnative_region_write(region, <$3>, list { <$1>, <$2> })")
+
+    def test_native_memory_region_rejects_use_after_free_and_invalid_size(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "déjà été libérée"):
+            self.run_source("region = native_region(<$4>, <@read_write>)\nnative_region_free(region)\nnative_region_size(region)")
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "strictement positif"):
+            self.run_source("region = native_region(<$0>, <@read_write>)")
+
     def test_binary_buffer_integer_read_write_endianness(self):
         source = """fn value_u32() returns u32 {
 result <$305419896>
