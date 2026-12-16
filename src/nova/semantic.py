@@ -15,7 +15,7 @@ class SemanticError(ValueError):
 
 
 _FIXED_WIDTH_INTEGER_TYPES = {f"{sign}{bits}" for sign in ("u", "i") for bits in (8, 16, 32, 64)}
-_BUILTIN_TYPES = {"$", "@", "Nothing", "Boolean", "Pointer", "ConstPointer"} | _FIXED_WIDTH_INTEGER_TYPES | {f"{prefix}_{integer}" for prefix in ("Pointer", "ConstPointer") for integer in _FIXED_WIDTH_INTEGER_TYPES}
+_BUILTIN_TYPES = {"$", "@", "Nothing", "Boolean", "Pointer", "ConstPointer", "NativeRegion"} | _FIXED_WIDTH_INTEGER_TYPES | {f"{prefix}_{integer}" for prefix in ("Pointer", "ConstPointer") for integer in _FIXED_WIDTH_INTEGER_TYPES}
 
 
 class SemanticAnalyzer:
@@ -253,6 +253,38 @@ class SemanticAnalyzer:
         if isinstance(expression, CallExpression):
             for argument in expression.arguments:
                 self._infer(argument.value, scope, line)
+            if expression.name in ("native_region", "native_region_size", "native_region_read", "native_region_write", "native_region_free"):
+                counts = {"native_region": 2, "native_region_size": 1, "native_region_read": 3, "native_region_write": 3, "native_region_free": 1}
+                expected = counts[expression.name]
+                if len(expression.arguments) != expected or any(arg.name is not None for arg in expression.arguments):
+                    self._error(f"'{expression.name}' attend {expected} argument(s) positionnel(s).", line)
+                if expression.name == "native_region":
+                    size_type = self._infer(expression.arguments[0].value, scope, line)
+                    if size_type is not None and not self._is_numeric_type(size_type):
+                        self._error("La taille d'une région native doit être un entier.", line)
+                    mode = expression.arguments[1].value
+                    if not isinstance(mode, TextLiteral) or mode.value not in ("read_write", "read_only", "write_only"):
+                        self._error("Permission native invalide.", line)
+                    return "NativeRegion"
+                region_type = self._infer(expression.arguments[0].value, scope, line)
+                if region_type is not None and region_type != "NativeRegion":
+                    self._error("L'argument doit être une région mémoire native.", line)
+                if expression.name == "native_region_size":
+                    return "$"
+                if expression.name == "native_region_free":
+                    return "Boolean"
+                offset_type = self._infer(expression.arguments[1].value, scope, line)
+                if offset_type is not None and not self._is_numeric_type(offset_type):
+                    self._error("L'offset natif doit être un entier.", line)
+                if expression.name == "native_region_read":
+                    length_type = self._infer(expression.arguments[2].value, scope, line)
+                    if length_type is not None and not self._is_numeric_type(length_type):
+                        self._error("La longueur native doit être un entier.", line)
+                    return "List"
+                bytes_type = self._infer(expression.arguments[2].value, scope, line)
+                if bytes_type is not None and bytes_type != "List":
+                    self._error("Les données natives doivent être une liste d'octets.", line)
+                return "$"
             if expression.name in ("buffer_read_int", "buffer_write_int"):
                 if len(expression.arguments) != 4 or any(argument.name is not None for argument in expression.arguments):
                     self._error(f"'{expression.name}' attend 4 arguments positionnels.", line)
