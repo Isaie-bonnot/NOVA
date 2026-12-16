@@ -160,6 +160,21 @@ fn incrementer() returns Nothing {
 incrementer()
 ```
 
+## Références et pointeurs — état du bootstrap
+
+Le bootstrap possède une abstraction interprétée de référence :
+
+```nova
+value = <$10>
+pointer = ref(value)
+copy = deref(pointer)
+store(pointer, <$20>)
+```
+
+`ref` accepte uniquement une variable, `deref` lit la valeur référencée et `store` modifie la variable d'origine. Le type `Pointer` peut être utilisé dans une signature de fonction. Les références aux constantes sont interdites et les références aux variables locales expirent avec leur portée.
+
+Cette abstraction ne représente pas encore une adresse machine. Elle ne définit ni pointeurs bruts, ni arithmétique de pointeurs, ni accès mémoire physique, ni ABI. Ces fonctionnalités nécessiteront une cible native et des règles explicites de sûreté mémoire.
+
 ## 5. Fonctions
 
 Les fonctions sont déclarées avec `fn`. Les paramètres sont typés explicitement et le type de retour est annoncé avec `returns`.
