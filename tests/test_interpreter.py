@@ -1627,5 +1627,27 @@ decoded = buffer_read_int(buffer, <$0>, <@i16>, <@little>)"""
             self.run_source("buffer = list { <$0> }\nbuffer_read_int(buffer, <$0>, <@u16>, <@little>)")
 
 
+    def test_memory_region_read_write_permissions_and_release(self):
+        source = """region = region_new(<$8>, <@read_write>)
+size = region_size(region)
+written = region_write(region, <$2>, list { <$18>, <$52>, <$86> })
+data = region_read(region, <$2>, <$3>)
+region_free(region)"""
+        result = self.run_source(source)
+        self.assertEqual(result["size"], 8)
+        self.assertEqual(result["written"], 3)
+        self.assertEqual(result["data"], [18, 52, 86])
+
+    def test_memory_region_enforces_permissions_bounds_and_lifetime(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "pas lisible"):
+            self.run_source("region = region_new(<$4>, <@write>)\\ndata = region_read(region, <$0>, <$1>)")
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "pas modifiable"):
+            self.run_source("region = region_new(<$4>, <@read>)\\nregion_write(region, <$0>, list { <$1> })")
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "hors limites"):
+            self.run_source("region = region_new(<$4>, <@read_write>)\\ndata = region_read(region, <$3>, <$2>)")
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "déjà été libérée"):
+            self.run_source("region = region_new(<$4>, <@read_write>)\\nregion_free(region)\\nsize = region_size(region)")
+
+
 if __name__ == "__main__":
     unittest.main()

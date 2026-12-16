@@ -251,3 +251,18 @@ Deux primitives supplémentaires évitent les conversions manuelles :
 Les types pris en charge sont `u8/u16/u32/u64` et `i8/i16/i32/i64`. L'ordre des octets doit être `<@little>` ou `<@big>`. Les opérations vérifient la largeur disponible et refusent les accès hors limites. L'écriture remplace uniquement les octets de la zone ciblée.
 
 Ces fonctions restent exécutées par l'interpréteur et sur des listes d'octets ; elles ne constituent pas encore des accès mémoire natifs.
+
+
+## Régions mémoire contrôlées (bootstrap interprété)
+
+Le bootstrap introduit une abstraction de région mémoire, distincte des listes utilisées par les tampons binaires :
+
+- `region_new(size, <@read_write>)` alloue une région de taille fixe ; les permissions possibles sont `read`, `write` et `read_write` ;
+- `region_size(region)` renvoie sa taille ;
+- `region_read(region, offset, length)` lit une copie des octets ;
+- `region_write(region, offset, bytes)` écrit dans la zone sans l'agrandir ;
+- `region_free(region)` invalide explicitement la région.
+
+Les accès vérifient les permissions, les limites, la validité des octets et la durée de vie. Une région libérée ne peut plus être utilisée. Le bootstrap limite chaque allocation à 16 Mio pour éviter les allocations accidentellement excessives.
+
+Important : cette abstraction est actuellement simulée par une `bytearray` Python gérée par l'interpréteur. Elle ne donne ni adresse native, ni accès à la mémoire physique, ni accès direct aux périphériques. Elle prépare une API de haut niveau qui pourra être reliée à un allocateur natif plus tard.
