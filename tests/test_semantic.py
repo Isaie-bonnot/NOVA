@@ -99,6 +99,25 @@ observed = deref(pointer)""")
 pointer = ref_const(value)
 store(pointer, <$8>)""")
 
+    def test_typed_pointer_preserves_pointee_type(self):
+        self.analyze("""value = <$4>
+pointer = ref_as(value, <@u32>)
+fn read(pointer: Pointer_u32) returns u32 {
+    result deref(pointer)
+}
+observed = read(pointer)""")
+
+    def test_typed_pointer_rejects_incompatible_store(self):
+        with self.assertRaisesRegex(SemanticError, "Type incompatible avec le type pointé"):
+            self.analyze("""value = <$4>
+pointer = ref_as(value, <@u32>)
+store(pointer, <@wrong>)""")
+
+    def test_typed_pointer_rejects_incompatible_variable_type(self):
+        with self.assertRaisesRegex(SemanticError, "Type de variable incompatible"):
+            self.analyze("""value = <@text>
+pointer = ref_as(value, <@u32>)""")
+
     def test_pointer_reference_builtins_are_statically_typed(self):
         self.analyze("""value = <$4>
 pointer = ref(value)
