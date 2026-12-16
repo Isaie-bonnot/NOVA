@@ -15,7 +15,7 @@ class SemanticError(ValueError):
 
 
 _FIXED_WIDTH_INTEGER_TYPES = {f"{sign}{bits}" for sign in ("u", "i") for bits in (8, 16, 32, 64)}
-_BUILTIN_TYPES = {"$", "@", "Nothing", "Boolean", "Pointer", "ConstPointer"} | _FIXED_WIDTH_INTEGER_TYPES
+_BUILTIN_TYPES = {"$", "@", "Nothing", "Boolean", "Pointer", "ConstPointer"} | _FIXED_WIDTH_INTEGER_TYPES | {f"{prefix}_{integer}" for prefix in ("Pointer", "ConstPointer") for integer in _FIXED_WIDTH_INTEGER_TYPES}
 
 
 class SemanticAnalyzer:
