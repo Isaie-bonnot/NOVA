@@ -133,7 +133,9 @@ b = multiplier(b = <$4>, a = <$3>)
 
 Les arguments positionnels doivent précéder les arguments nommés. Les valeurs
 par défaut sont évaluées dans la portée de la fonction, après les paramètres
-précédents.
+précédents. Lorsqu'un argument de type personnalisé correspond à plusieurs
+surcharges liées par héritage, la surcharge la plus spécifique est choisie.
+Si plusieurs types parents incomparables correspondent, l'appel reste ambigu.
 
 ## Modules
 
