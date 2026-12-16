@@ -622,6 +622,12 @@ class Runtime:
             field_expression = call.arguments[1].value
             if not isinstance(parent, ReferenceValue) or parent.pointee_type not in self.types:
                 raise RuntimeErrorNOVA("'field_ref' attend un pointeur typé vers une structure.")
+            if parent.name not in parent.scope:
+                raise RuntimeErrorNOVA("Référence invalide : la variable ciblée n'existe plus.")
+            if parent.scope is not self.variables and not any(
+                parent.scope is scope for scope in self._scopes
+            ):
+                raise RuntimeErrorNOVA("Référence invalide : la portée ciblée n'est plus active.")
             if not isinstance(field_expression, TextLiteral):
                 raise RuntimeErrorNOVA("Le nom du champ doit être fourni sous forme de texte.")
             owner = self._read_reference(parent)
