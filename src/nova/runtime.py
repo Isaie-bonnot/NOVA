@@ -682,7 +682,7 @@ class Runtime:
             else:
                 compatible = False
             if not compatible:
-                raise RuntimeErrorNOVA("La valeur écrite ne respecte pas le type pointé.")
+                raise RuntimeErrorNOVA("La valeur écrite dépasse les limites ou ne respecte pas le type pointé.")
         if type(previous) is not type(value):
             raise RuntimeErrorNOVA(
                 f"Type incompatible lors de l'écriture via la référence '{reference.name}'."
