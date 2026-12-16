@@ -107,5 +107,31 @@ fn afficher(texte: @) returns @ {
         self.analyze("type Animal {\n    nom: @\n}\ntype Chien extends Animal {\n    race: @\n}\nfn traiter(animal: Animal) returns Animal {\n    result animal\n}")
 
 
+    def test_rejects_unknown_top_level_variable(self):
+        with self.assertRaisesRegex(SemanticError, "Variable inconnue : 'absente'"):
+            self.analyze("resultat = absente")
+
+    def test_rejects_unknown_variable_in_expression(self):
+        with self.assertRaisesRegex(SemanticError, "Variable inconnue : 'manquante'"):
+            self.analyze("resultat = <$2> + manquante")
+
+    def test_rejects_deleting_unknown_variable(self):
+        with self.assertRaisesRegex(SemanticError, "Variable inconnue : 'fantome'"):
+            self.analyze("delete fantome")
+
+    def test_rejects_mutating_unknown_object(self):
+        source = "profil {\n    age = <$14>\n}"
+        with self.assertRaisesRegex(SemanticError, "Objet inconnu : 'profil'"):
+            self.analyze(source)
+
+    def test_rejects_adding_to_unknown_list(self):
+        source = "nombres {\n    add = <$1>\n}"
+        with self.assertRaisesRegex(SemanticError, "Liste inconnue : 'nombres'"):
+            self.analyze(source)
+
+    def test_function_parameters_remain_validated_in_their_scope(self):
+        self.analyze("fn doubler(n: $) returns $ {\n    result n * <$2>\n}")
+
+
 if __name__ == "__main__":
     unittest.main()
