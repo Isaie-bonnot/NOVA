@@ -1058,5 +1058,42 @@ age = get(profil, <@age>)"""
         self.assertEqual(result["age"], 14)
 
 
+    def test_overload_prefers_most_specific_inherited_type(self):
+        source = """type Animal {
+}
+type Chien extends Animal {
+}
+fn nommer(animal: Animal) returns @ {
+    result <@animal>
+}
+fn nommer(chien: Chien) returns @ {
+    result <@chien>
+}
+chien = Chien {
+}
+resultat = nommer(chien)"""
+        result = self.run_source(source)
+        self.assertEqual(result["resultat"], "chien")
+
+    def test_overloads_for_incomparable_parent_types_remain_ambiguous(self):
+        source = """type A {
+}
+type B {
+}
+type C extends A, B {
+}
+fn nommer(a: A) returns @ {
+    result <@A>
+}
+fn nommer(b: B) returns @ {
+    result <@B>
+}
+objet = C {
+}
+resultat = nommer(objet)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Appel ambigu"):
+            self.run_source(source)
+
+
 if __name__ == "__main__":
     unittest.main()
