@@ -19,6 +19,7 @@ from .parser import (
     ExpressionStatement,
     ForEachStatement,
     FunctionDeclaration,
+    Parameter,
     IfStatement,
     IndexExpression,
     ListLiteral,
@@ -98,9 +99,27 @@ class Runtime:
 
         for statement in statements:
             if isinstance(statement, FunctionDeclaration):
-                overloads = self.functions.setdefault(statement.name, [])
+                declaration = statement
+                if "." in statement.name:
+                    owner_type, method_name = statement.name.split(".", 1)
+                    if owner_type not in self.types or not method_name:
+                        raise RuntimeErrorNOVA(
+                            f"Méthode invalide '{statement.name}' : type propriétaire inconnu."
+                        )
+                    if any(parameter.name == "self" for parameter in statement.parameters):
+                        raise RuntimeErrorNOVA(
+                            f"La méthode '{statement.name}' reçoit déjà son objet dans 'self'."
+                        )
+                    declaration = FunctionDeclaration(
+                        statement.name,
+                        [Parameter("self", owner_type), *statement.parameters],
+                        statement.return_type,
+                        statement.body,
+                        statement.line,
+                    )
+                overloads = self.functions.setdefault(declaration.name, [])
                 signature = tuple(
-                    parameter.value_type for parameter in statement.parameters
+                    parameter.value_type for parameter in declaration.parameters
                 )
                 if any(
                     tuple(parameter.value_type for parameter in item.declaration.parameters)
@@ -108,9 +127,9 @@ class Runtime:
                     for item in overloads
                 ):
                     raise RuntimeErrorNOVA(
-                        f"Une surcharge de '{statement.name}' existe déjà pour ces types."
+                        f"Une surcharge de '{declaration.name}' existe déjà pour ces types."
                     )
-                overloads.append(Function(statement))
+                overloads.append(Function(declaration))
 
         executable = [
             statement for statement in statements
@@ -537,8 +556,25 @@ class Runtime:
         return instance.properties[property_name]
 
     def _call_function(self, call: CallExpression) -> Value:
-        overloads = self.functions.get(call.name)
+        function_name = call.name
+        implicit_receiver: ObjectValue | None = None
+        if "." in call.name:
+            receiver_name, method_name = call.name.split(".", 1)
+            receiver_scope = self._find_scope(receiver_name)
+            receiver = (
+                receiver_scope.get(receiver_name)
+                if receiver_scope is not None else None
+            )
+            if isinstance(receiver, ObjectValue):
+                implicit_receiver = receiver
+                function_name = f"{receiver.type_name}.{method_name}"
+
+        overloads = self.functions.get(function_name)
         if not overloads:
+            if implicit_receiver is not None:
+                raise RuntimeErrorNOVA(
+                    f"Méthode inconnue : '{implicit_receiver.type_name}.{call.name.split('.', 1)[1]}'."
+                )
             raise RuntimeErrorNOVA(f"Fonction inconnue : '{call.name}'.")
         if self._call_depth >= MAX_CALL_DEPTH:
             raise RuntimeErrorNOVA("Profondeur maximale d'appel de fonction dépassée.")
@@ -547,6 +583,8 @@ class Runtime:
             (argument.name, self._evaluate(argument.value))
             for argument in call.arguments
         ]
+        if implicit_receiver is not None:
+            evaluated_arguments.insert(0, (None, implicit_receiver))
         matches: list[tuple[FunctionDeclaration, dict[int, Value]]] = []
         shape_matched = False
 
