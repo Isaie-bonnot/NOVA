@@ -114,6 +114,29 @@ NOVA n'a pas besoin de tout remplacer dès le premier jour. Une première versio
 Le prototype NOVA possède un lexer, un parser, un AST, un interpréteur, une première analyse sémantique et des types entiers fixes avec contrôle de plage à l'exécution. Il sait aussi calculer la taille, l'alignement et les offsets de structures composées de types entiers fixes. Il ne possède pas encore de compilateur natif, de VM, d'ABI, de modèle de pointeurs ou de cible freestanding. Il ne peut donc pas encore compiler ni démarrer NovaOS.
 
 
+## Régions de mémoire native
+
+Le bootstrap peut réserver un bloc de mémoire native dans le processus hôte avec :
+
+- `native_region(taille, <@read_write|read_only|write_only>)` crée une région initialisée à zéro ;
+- `native_region_size(region)` retourne sa taille ;
+- `native_region_read(region, offset, longueur)` copie les octets lus vers une liste NOVA ;
+- `native_region_write(region, offset, octets)` écrit une liste d'octets dans la région ;
+- `native_region_free(region)` libère explicitement le bloc.
+
+Les accès vérifient les permissions, les limites, la validité des octets et l'état de la région. La taille maximale d'une allocation est limitée à 64 Mio dans ce prototype. Toute utilisation après libération est rejetée. Les adresses brutes ne sont pas exposées par cette API.
+
+**Limite importante :** il s'agit bien d'une allocation native dans la mémoire du processus qui exécute l'interpréteur Python, via son interface native `ctypes`. Ce n'est pas encore une allocation contrôlée par le noyau NovaOS, ni une adresse physique, ni une API de pilote. Le compilateur NOVA natif et la cible freestanding restent nécessaires pour gérer directement la mémoire de NovaOS.
+
+Exemple :
+
+```nova
+region = native_region(<$16>, <@read_write>)
+native_region_write(region, <$0>, list { <$78>, <$79>, <$90>, <$65> })
+header = native_region_read(region, <$0>, <$4>)
+native_region_free(region)
+```
+
 ## Calcul de disposition mémoire des structures
 
 Les types personnalisés composés uniquement de champs entiers fixes (`u8` à `u64`, `i8` à `i64`) ou d'autres structures compatibles peuvent maintenant être interrogés avec :
