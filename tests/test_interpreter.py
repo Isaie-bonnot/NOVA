@@ -55,6 +55,63 @@ d = Device {
         with self.assertRaisesRegex(RuntimeErrorNOVA, "Type incorrect"):
             self.run_source(source)
 
+    def test_typed_pointer_reads_and_writes_structured_value(self):
+        source = """type Registre {
+    code: u32
+}
+type RegistreEtendu extends Registre {
+    actif: @
+}
+registre = RegistreEtendu {
+    code = <$12>
+    actif = <@oui>
+}
+pointer = ref_as(registre, <@Registre>)
+avant = get(deref(pointer), <@code>)
+autre = Registre {
+    code = <$99>
+}
+store(pointer, autre)
+apres = get(deref(pointer), <@code>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["avant"], 12)
+        self.assertEqual(result["apres"], 99)
+
+    def test_typed_pointer_rejects_unrelated_structured_value(self):
+        source = """type Registre {
+    code: u32
+}
+type Autre {
+    code: u32
+}
+registre = Registre {
+    code = <$12>
+}
+pointer = ref_as(registre, <@Registre>)
+autre = Autre {
+    code = <$99>
+}
+store(pointer, autre)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "type pointé"):
+            self.run_source(source)
+
+    def test_typed_pointer_reads_and_writes_fixed_width_value(self):
+        source = """value = <$10>
+pointer = ref_as(value, <@u8>)
+before = deref(pointer)
+store(pointer, <$200>)
+after = deref(pointer)"""
+        result = self.run_source(source)
+        self.assertEqual(result["before"], 10)
+        self.assertEqual(result["after"], 200)
+
+    def test_typed_pointer_rejects_out_of_range_write(self):
+        source = """value = <$10>
+pointer = ref_as(value, <@u8>)
+store(pointer, <$300>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "dépasse les limites"):
+            self.run_source(source)
+
     def test_const_reference_can_read_constant(self):
         source = """const value = <$5>
 pointer = ref_const(value)

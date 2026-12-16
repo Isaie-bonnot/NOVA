@@ -15,7 +15,7 @@ class SemanticError(ValueError):
 
 
 _FIXED_WIDTH_INTEGER_TYPES = {f"{sign}{bits}" for sign in ("u", "i") for bits in (8, 16, 32, 64)}
-_BUILTIN_TYPES = {"$", "@", "Nothing", "Boolean", "Pointer", "ConstPointer"} | _FIXED_WIDTH_INTEGER_TYPES
+_BUILTIN_TYPES = {"$", "@", "Nothing", "Boolean", "Pointer", "ConstPointer"} | _FIXED_WIDTH_INTEGER_TYPES | {f"{prefix}_{integer}" for prefix in ("Pointer", "ConstPointer") for integer in _FIXED_WIDTH_INTEGER_TYPES}
 
 
 class SemanticAnalyzer:
@@ -42,6 +42,15 @@ class SemanticAnalyzer:
     def _error(message: str, line: int) -> None:
         raise SemanticError(f"{message} (ligne {line}).")
 
+    def _is_known_type(self, value_type: str) -> bool:
+        if value_type in _BUILTIN_TYPES or value_type in self.types:
+            return True
+        for prefix in ("Pointer_", "ConstPointer_"):
+            if value_type.startswith(prefix):
+                pointee = value_type[len(prefix):]
+                return pointee in _FIXED_WIDTH_INTEGER_TYPES or pointee in self.types
+        return False
+
     def _validate_types(self) -> None:
         for declaration in self.types.values():
             for parent in declaration.base_types:
@@ -58,7 +67,7 @@ class SemanticAnalyzer:
                         declaration.line,
                     )
                 names.add(prop.name)
-                if prop.value_type not in _BUILTIN_TYPES and prop.value_type not in self.types:
+                if not self._is_known_type(prop.value_type):
                     self._error(
                         f"Type inconnu '{prop.value_type}' pour la propriété "
                         f"'{prop.name}' de '{declaration.name}'.",
@@ -87,13 +96,13 @@ class SemanticAnalyzer:
             signatures: set[tuple[str, ...]] = set()
             for function in declarations:
                 for parameter in function.parameters:
-                    if parameter.value_type not in _BUILTIN_TYPES and parameter.value_type not in self.types:
+                    if not self._is_known_type(parameter.value_type):
                         self._error(
                             f"Type inconnu '{parameter.value_type}' pour le paramètre "
                             f"'{parameter.name}' de '{name}'.",
                             function.line,
                         )
-                if function.return_type not in _BUILTIN_TYPES and function.return_type not in self.types:
+                if not self._is_known_type(function.return_type):
                     self._error(
                         f"Type de retour inconnu '{function.return_type}' pour '{name}'.",
                         function.line,
@@ -244,23 +253,50 @@ class SemanticAnalyzer:
         if isinstance(expression, CallExpression):
             for argument in expression.arguments:
                 self._infer(argument.value, scope, line)
-            if expression.name in ("ref", "ref_const"):
+            if expression.name in ("ref", "ref_const", "ref_as", "ref_const_as"):
+                is_typed = expression.name in ("ref_as", "ref_const_as")
+                expected_count = 2 if is_typed else 1
                 if (
-                    len(expression.arguments) != 1
-                    or expression.arguments[0].name is not None
+                    len(expression.arguments) != expected_count
+                    or any(argument.name is not None for argument in expression.arguments)
                     or not isinstance(expression.arguments[0].value, VariableReference)
                 ):
-                    self._error("'ref' attend le nom d'une variable.", line)
+                    self._error(f"'{expression.name}' attend une variable et éventuellement un type.", line)
                 name = expression.arguments[0].value.name
                 if self._strict_variable_names and name not in scope:
                     self._error(f"Variable inconnue : '{name}'.", line)
+                if is_typed:
+                    type_expression = expression.arguments[1].value
+                    if (
+                        not isinstance(type_expression, TextLiteral)
+                        or (
+                            type_expression.value not in _FIXED_WIDTH_INTEGER_TYPES
+                            and type_expression.value not in self.types
+                        )
+                    ):
+                        self._error("Le type pointé doit être un entier de largeur fixe ou un type structuré NOVA.", line)
+                    pointee = type_expression.value
+                    actual_variable_type = scope.get(name)
+                    if actual_variable_type is not None and not self._assignable(actual_variable_type, pointee):
+                        self._error(
+                            f"Type de variable incompatible avec le pointeur '{pointee}'.",
+                            line,
+                        )
+                    prefix = "ConstPointer_" if expression.name == "ref_const_as" else "Pointer_"
+                    return prefix + pointee
                 return "ConstPointer" if expression.name == "ref_const" else "Pointer"
             if expression.name == "deref":
                 if len(expression.arguments) != 1 or expression.arguments[0].name is not None:
                     self._error("'deref' attend une référence.", line)
                 pointer_type = self._infer(expression.arguments[0].value, scope, line)
-                if pointer_type not in ("Pointer", "ConstPointer"):
-                    self._error("'deref' attend une valeur de type Pointer ou ConstPointer.", line)
+                if pointer_type not in ("Pointer", "ConstPointer") and not (
+                    pointer_type is not None and (pointer_type.startswith("Pointer_") or pointer_type.startswith("ConstPointer_"))
+                ):
+                    self._error("'deref' attend une valeur de type Pointer ou ConstPointer (pointeur).", line)
+                if pointer_type and pointer_type.startswith("Pointer_"):
+                    return pointer_type[8:]
+                if pointer_type and pointer_type.startswith("ConstPointer_"):
+                    return pointer_type[13:]
                 return None
             if expression.name == "store":
                 if len(expression.arguments) != 2 or any(
@@ -269,9 +305,16 @@ class SemanticAnalyzer:
                     self._error("'store' attend une référence et une valeur.", line)
                 pointer_expression = expression.arguments[0].value
                 pointer_type = self._infer(pointer_expression, scope, line)
-                if pointer_type != "Pointer":
-                    self._error("'store' attend une valeur de type Pointer en premier argument.", line)
+                if pointer_type != "Pointer" and not (pointer_type and pointer_type.startswith("Pointer_")):
+                    self._error("'store' attend une valeur de type Pointer en premier argument (pointeur modifiable).", line)
                 actual = self._infer(expression.arguments[1].value, scope, line)
+                if pointer_type and pointer_type.startswith("Pointer_"):
+                    pointee_type = pointer_type[8:]
+                    if actual is not None and not self._assignable(actual, pointee_type):
+                        self._error(
+                            f"Type incompatible avec le type pointé '{pointee_type}'.",
+                            line,
+                        )
                 if (
                     isinstance(pointer_expression, CallExpression)
                     and pointer_expression.name == "ref"
