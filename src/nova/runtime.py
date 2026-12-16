@@ -89,29 +89,22 @@ class Runtime:
                 self.types[statement.name] = statement
 
         for declaration in self.types.values():
-            if declaration.base_type is not None and declaration.base_type not in self.types:
-                raise RuntimeErrorNOVA(
-                    f"Type parent inconnu '{declaration.base_type}' "
-                    f"pour '{declaration.name}'."
-                )
-            seen_types: set[str] = set()
-            current: TypeDeclaration | None = declaration
-            while current is not None:
-                if current.name in seen_types:
+            for parent_name in declaration.base_types:
+                if parent_name not in self.types:
                     raise RuntimeErrorNOVA(
-                        f"Cycle d'héritage détecté pour le type '{declaration.name}'."
+                        f"Type parent inconnu '{parent_name}' pour '{declaration.name}'."
                     )
-                seen_types.add(current.name)
-                current = (
-                    self.types.get(current.base_type)
-                    if current.base_type is not None else None
-                )
-            inherited_names = {
-                item.name
-                for item in self._get_type_properties(
-                    declaration.base_type
-                )
-            } if declaration.base_type is not None else set()
+            self._get_type_lineage(declaration.name)
+            inherited_properties = self._get_type_properties(declaration.name, include_self=False)
+            inherited_types: dict[str, str] = {}
+            for inherited in inherited_properties:
+                previous_type = inherited_types.get(inherited.name)
+                if previous_type is not None and previous_type != inherited.value_type:
+                    raise RuntimeErrorNOVA(
+                        f"Conflit d'héritage pour la propriété '{inherited.name}' "
+                        f"dans '{declaration.name}' : types incompatibles."
+                    )
+                inherited_types[inherited.name] = inherited.value_type
             for property_declaration in declaration.properties:
                 value_type = property_declaration.value_type
                 if value_type not in ("$", "@") and value_type not in self.types:
@@ -119,10 +112,10 @@ class Runtime:
                         f"Type inconnu '{value_type}' pour la propriété "
                         f"'{property_declaration.name}'."
                     )
-                if property_declaration.name in inherited_names:
+                if property_declaration.name in inherited_types:
                     raise RuntimeErrorNOVA(
                         f"La propriété '{property_declaration.name}' de "
-                        f"'{declaration.name}' existe déjà dans le type parent."
+                        f"'{declaration.name}' existe déjà dans les types parents."
                     )
 
         for statement in statements:
@@ -756,39 +749,52 @@ class Runtime:
         self._check_type(result, declaration.return_type, f"résultat de '{call.name}'")
         return result
 
-    def _get_type_properties(
-        self, type_name: str | None
-    ) -> list:
-        if type_name is None:
-            return []
+    def _get_type_lineage(
+        self, type_name: str, active: tuple[str, ...] = ()
+    ) -> list[TypeDeclaration]:
         declaration = self.types.get(type_name)
         if declaration is None:
             return []
-        inherited = self._get_type_properties(declaration.base_type)
-        return [*inherited, *declaration.properties]
+        if type_name in active:
+            chain = " -> ".join((*active, type_name))
+            raise RuntimeErrorNOVA(f"Cycle d'héritage détecté : {chain}.")
+        lineage = [declaration]
+        for parent_name in declaration.base_types:
+            lineage.extend(
+                self._get_type_lineage(parent_name, (*active, type_name))
+            )
+        return lineage
+
+    def _get_type_properties(
+        self, type_name: str, include_self: bool = True
+    ) -> list:
+        lineage = self._get_type_lineage(type_name)
+        if not include_self:
+            lineage = lineage[1:]
+        properties: dict[str, object] = {}
+        for declaration in reversed(lineage):
+            for property_declaration in declaration.properties:
+                existing = properties.get(property_declaration.name)
+                if existing is not None and existing.value_type != property_declaration.value_type:
+                    raise RuntimeErrorNOVA(
+                        f"Conflit d'héritage pour la propriété "
+                        f"'{property_declaration.name}' dans '{type_name}'."
+                    )
+                properties[property_declaration.name] = property_declaration
+        return list(properties.values())
 
     def _is_subtype(self, actual: str, expected: str) -> bool:
-        current = self.types.get(actual)
-        while current is not None:
-            if current.name == expected:
-                return True
-            current = (
-                self.types.get(current.base_type)
-                if current.base_type is not None else None
-            )
-        return False
+        return any(
+            declaration.name == expected
+            for declaration in self._get_type_lineage(actual)
+        )
 
     def _find_method_owner(
         self, type_name: str, method_name: str
     ) -> str | None:
-        current = self.types.get(type_name)
-        while current is not None:
-            if f"{current.name}.{method_name}" in self.functions:
-                return current.name
-            current = (
-                self.types.get(current.base_type)
-                if current.base_type is not None else None
-            )
+        for declaration in self._get_type_lineage(type_name):
+            if f"{declaration.name}.{method_name}" in self.functions:
+                return declaration.name
         return None
 
     def _matches_type(self, value: Value, expected: str) -> bool:
