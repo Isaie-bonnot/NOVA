@@ -46,6 +46,13 @@ class ObjectValue:
 
 
 @dataclass
+class MemoryRegionValue:
+    data: bytearray
+    permissions: str
+    released: bool = False
+
+
+@dataclass
 class ReferenceValue:
     scope: dict[str, "Value"]
     name: str
@@ -55,7 +62,7 @@ class ReferenceValue:
     field_name: str | None = None
 
 
-Value = str | int | float | bool | list["Value"] | ObjectValue | ReferenceValue | None
+Value = str | int | float | bool | list["Value"] | ObjectValue | ReferenceValue | MemoryRegionValue | None
 MAX_LOOP_ITERATIONS = 100_000
 MAX_CALL_DEPTH = 200
 
@@ -534,6 +541,8 @@ class Runtime:
         if isinstance(expression, CallExpression):
             if expression.name == "get":
                 return self._get_property(expression)
+            if expression.name in ("region_new", "region_size", "region_read", "region_write", "region_free"):
+                return self._memory_region_builtin(expression)
             if expression.name in ("buffer_read_int", "buffer_write_int"):
                 return self._buffer_integer_builtin(expression)
             if expression.name in ("buffer_size", "buffer_read", "buffer_write", "buffer_append"):
@@ -1146,6 +1155,63 @@ class Runtime:
             raise RuntimeErrorNOVA("Chaque élément de la liste doit être un octet compris entre 0 et 255.")
         byteorder = "little" if call.name == "from_le_bytes" else "big"
         return int.from_bytes(bytes(raw_bytes), byteorder, signed=type_name.startswith("i"))
+
+    def _memory_region_builtin(self, call: CallExpression) -> Value:
+        counts = {"region_new": 2, "region_size": 1, "region_read": 3, "region_write": 3, "region_free": 1}
+        expected = counts[call.name]
+        if len(call.arguments) != expected or any(arg.name is not None for arg in call.arguments):
+            raise RuntimeErrorNOVA(f"'{call.name}' attend {expected} argument(s) positionnel(s).")
+
+        if call.name == "region_new":
+            size = self._evaluate(call.arguments[0].value)
+            permission_expr = call.arguments[1].value
+            if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
+                raise RuntimeErrorNOVA("La taille d'une région mémoire doit être un entier strictement positif.")
+            if size > 16 * 1024 * 1024:
+                raise RuntimeErrorNOVA("La région mémoire dépasse la limite du bootstrap (16 Mio).")
+            if not isinstance(permission_expr, TextLiteral) or permission_expr.value not in ("read", "write", "read_write"):
+                raise RuntimeErrorNOVA("Les permissions doivent être <@read>, <@write> ou <@read_write>.")
+            return MemoryRegionValue(bytearray(size), permission_expr.value)
+
+        region = self._evaluate(call.arguments[0].value)
+        if not isinstance(region, MemoryRegionValue):
+            raise RuntimeErrorNOVA(f"Le premier argument de '{call.name}' doit être une région mémoire.")
+        if region.released:
+            raise RuntimeErrorNOVA("La région mémoire a déjà été libérée.")
+
+        if call.name == "region_size":
+            return len(region.data)
+        if call.name == "region_free":
+            region.data.clear()
+            region.released = True
+            return None
+
+        offset = self._evaluate(call.arguments[1].value)
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+            raise RuntimeErrorNOVA("L'offset de région doit être un entier positif ou nul.")
+        if call.name == "region_read":
+            if region.permissions not in ("read", "read_write"):
+                raise RuntimeErrorNOVA("Permission refusée : la région n'est pas lisible.")
+            length = self._evaluate(call.arguments[2].value)
+            if isinstance(length, bool) or not isinstance(length, int) or length < 0:
+                raise RuntimeErrorNOVA("La longueur de lecture doit être un entier positif ou nul.")
+            end = offset + length
+            if end > len(region.data):
+                raise RuntimeErrorNOVA("Lecture de région mémoire hors limites.")
+            return list(region.data[offset:end])
+
+        if region.permissions not in ("write", "read_write"):
+            raise RuntimeErrorNOVA("Permission refusée : la région n'est pas modifiable.")
+        additions = self._evaluate(call.arguments[2].value)
+        if not isinstance(additions, list):
+            raise RuntimeErrorNOVA("Les données à écrire doivent être fournies dans une liste d'octets.")
+        if any(isinstance(byte, bool) or not isinstance(byte, int) or byte < 0 or byte > 255 for byte in additions):
+            raise RuntimeErrorNOVA("Chaque octet écrit doit être compris entre 0 et 255.")
+        end = offset + len(additions)
+        if end > len(region.data):
+            raise RuntimeErrorNOVA("Écriture de région mémoire hors limites.")
+        region.data[offset:end] = bytes(additions)
+        return len(additions)
 
     def _buffer_builtin(self, call: CallExpression) -> Value:
         counts = {"buffer_size": 1, "buffer_read": 3, "buffer_write": 3, "buffer_append": 2}
