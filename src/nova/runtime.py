@@ -1007,6 +1007,8 @@ class Runtime:
             return _fits_fixed_width_integer(value, expected)
         if expected == "@":
             return isinstance(value, str)
+        if expected == "Pointer":
+            return isinstance(value, ReferenceValue)
         if expected in self.types:
             return (
                 isinstance(value, ObjectValue)
@@ -1021,6 +1023,8 @@ class Runtime:
             valid = _fits_fixed_width_integer(value, expected)
         elif expected == "@":
             valid = isinstance(value, str)
+        elif expected == "Pointer":
+            valid = isinstance(value, ReferenceValue)
         elif expected in self.types:
             valid = (
                 isinstance(value, ObjectValue)
