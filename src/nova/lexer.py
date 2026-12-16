@@ -215,6 +215,7 @@ class Lexer:
                     "global": TokenKind.GLOBAL,
                     "delete": TokenKind.DELETE,
                     "type": TokenKind.TYPE,
+                    "extends": TokenKind.EXTENDS,
                     "check": TokenKind.CHECK,
                     "error": TokenKind.ERROR,
                     "import": TokenKind.IMPORT,
