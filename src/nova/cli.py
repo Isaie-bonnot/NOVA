@@ -11,7 +11,6 @@ from .modules import ModuleLoadError, load_program
 
 def run_file(path: Path) -> int:
     try:
-        source = path.read_text(encoding="utf-8")
         statements = load_program(path)
         variables = Runtime().execute(statements)
     except (OSError, LexerError, ParserError, RuntimeErrorNOVA, ModuleLoadError) as error:
