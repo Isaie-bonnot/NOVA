@@ -1510,6 +1510,8 @@ class Runtime:
             valid = isinstance(value, ReferenceValue) and not value.readonly
         elif expected == "ConstPointer":
             valid = isinstance(value, ReferenceValue)
+        elif expected == "NativeRegion":
+            valid = isinstance(value, NativeRegionValue)
         elif expected.startswith("Pointer_"):
             valid = isinstance(value, ReferenceValue) and not value.readonly and value.pointee_type == expected[8:]
         elif expected.startswith("ConstPointer_"):
