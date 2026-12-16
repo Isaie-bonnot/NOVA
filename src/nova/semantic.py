@@ -258,8 +258,14 @@ class SemanticAnalyzer:
                     self._error(f"Variable inconnue : '{name}'.", line)
                 if is_typed:
                     type_expression = expression.arguments[1].value
-                    if not isinstance(type_expression, TextLiteral) or type_expression.value not in _FIXED_WIDTH_INTEGER_TYPES:
-                        self._error("Le type pointé doit être un entier de largeur fixe.", line)
+                    if (
+                        not isinstance(type_expression, TextLiteral)
+                        or (
+                            type_expression.value not in _FIXED_WIDTH_INTEGER_TYPES
+                            and type_expression.value not in self.types
+                        )
+                    ):
+                        self._error("Le type pointé doit être un entier de largeur fixe ou un type structuré NOVA.", line)
                     pointee = type_expression.value
                     actual_variable_type = scope.get(name)
                     if actual_variable_type is not None and not self._assignable(actual_variable_type, pointee):
