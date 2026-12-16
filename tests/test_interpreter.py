@@ -120,11 +120,14 @@ resultat = swap(<$-2>)"""
         self.assertEqual(result["resultat"], -257)
 
     def test_integer_to_little_and_big_endian_bytes(self):
-        source = """fn encode(value: u32) returns List {
+        source = """fn encode_le(value: u32) returns List {
     result to_le_bytes(value)
 }
-little = encode(<$305419896>)
-big = to_be_bytes(<$305419896>)"""
+fn encode_be(value: u32) returns List {
+    result to_be_bytes(value)
+}
+little = encode_le(<$305419896>)
+big = encode_be(<$305419896>)"""
         result = self.run_source(source)
         self.assertEqual(result["little"], [120, 86, 52, 18])
         self.assertEqual(result["big"], [18, 52, 86, 120])
