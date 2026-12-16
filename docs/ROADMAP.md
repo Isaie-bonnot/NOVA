@@ -16,12 +16,19 @@ Cette feuille de route est progressive. Les étapes peuvent évoluer lorsque la 
 
 Construire une première implémentation dans un langage hôte adapté. Le choix du langage et la cible initiale doivent être confirmés avant de figer l'architecture.
 
-Composants envisagés :
+État du bootstrap :
 1. Lexer : transforme le texte en tokens.
 2. Parser : vérifie la syntaxe et construit un AST.
 3. AST : représente le programme.
-4. Analyse sémantique : vérifie les types, les noms et les règles du langage.
-5. Interpréteur : exécute les programmes de référence.
+4. Runtime/interpréteur : exécute les programmes avec vérification des types.
+5. Modules locaux : chargement récursif, espaces de noms et détection des cycles.
+6. Types personnalisés : objets, méthodes, héritage simple et multiple.
+
+Travaux restants dans cette phase :
+- séparer progressivement l'analyse sémantique du runtime ;
+- améliorer les diagnostics (fichier, ligne, colonne et contexte) ;
+- stabiliser la grammaire avec des tests de conformité ;
+- améliorer les performances et la couverture de tests.
 
 ## Phase 3 — Exécution et compilation
 
