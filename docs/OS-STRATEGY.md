@@ -173,3 +173,10 @@ field_alignment = field_align_of(<@Packet>, <@checksum>)
 ```
 
 Elles renvoient respectivement la taille et l'alignement du champ, y compris lorsqu'il s'agit d'une structure imbriquée. Comme `size_of`, `align_of` et `offset_of`, ces valeurs suivent actuellement le modèle logique d'alignement naturel du bootstrap. Elles ne constituent pas encore une garantie ABI pour une architecture ou un compilateur natif donné.
+
+
+## Vérification statique du type référencé
+
+L'analyse sémantique conserve désormais le type de la variable visée lorsqu'une référence est créée. Ainsi, `deref(pointer)` retrouve le type connu de la valeur référencée, même après affectation de la référence à une variable intermédiaire. `store()` vérifie également le type de la valeur écrite à travers cet alias.
+
+Cette information reste une propriété du modèle d'analyse du bootstrap : elle ne transforme pas la référence symbolique en adresse native et ne remplace pas un futur système de pointeurs typés défini par cible.
