@@ -88,6 +88,17 @@ fn read_status(address: u64) returns u32 {
     def test_accepts_arithmetic_on_fixed_width_integers(self):
         self.analyze("fn incrementer(compteur: u64) returns u64 {\n    result compteur + <$1>\n}")
 
+    def test_const_reference_is_statically_read_only(self):
+        self.analyze("""const value = <$4>
+pointer = ref_const(value)
+observed = deref(pointer)""")
+
+    def test_const_pointer_cannot_be_used_with_store(self):
+        with self.assertRaisesRegex(SemanticError, "type Pointer en premier argument"):
+            self.analyze("""value = <$4>
+pointer = ref_const(value)
+store(pointer, <$8>)""")
+
     def test_pointer_reference_builtins_are_statically_typed(self):
         self.analyze("""value = <$4>
 pointer = ref(value)

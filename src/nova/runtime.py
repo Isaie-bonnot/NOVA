@@ -49,6 +49,7 @@ class ObjectValue:
 class ReferenceValue:
     scope: dict[str, "Value"]
     name: str
+    readonly: bool = False
 
 
 Value = str | int | float | bool | list["Value"] | ObjectValue | ReferenceValue | None
@@ -525,7 +526,7 @@ class Runtime:
                 return self._get_property(expression)
             if expression.name in ("size_of", "align_of", "offset_of", "field_size_of", "field_align_of"):
                 return self._memory_layout_builtin(expression)
-            if expression.name in ("ref", "deref", "store"):
+            if expression.name in ("ref", "ref_const", "deref", "store"):
                 return self._pointer_builtin(expression)
             return self._call_function(expression)
         if isinstance(expression, UnaryExpression):
@@ -606,7 +607,7 @@ class Runtime:
                 f"'{call.name}' attend {expected} argument(s) positionnel(s)."
             )
 
-        if call.name == "ref":
+        if call.name in ("ref", "ref_const"):
             target = call.arguments[0].value
             if not isinstance(target, VariableReference):
                 raise RuntimeErrorNOVA(
@@ -617,11 +618,12 @@ class Runtime:
                 raise RuntimeErrorNOVA(
                     f"Variable inconnue pour créer une référence : '{target.name}'."
                 )
-            if target.name in self._constant_names_for_scope(scope):
+            is_constant = target.name in self._constant_names_for_scope(scope)
+            if is_constant and call.name == "ref":
                 raise RuntimeErrorNOVA(
                     f"Impossible de créer une référence modifiable vers la constante '{target.name}'."
                 )
-            return ReferenceValue(scope, target.name)
+            return ReferenceValue(scope, target.name, readonly=(call.name == "ref_const" or is_constant))
 
         reference = self._evaluate(call.arguments[0].value)
         if not isinstance(reference, ReferenceValue):
@@ -642,6 +644,8 @@ class Runtime:
         if call.name == "deref":
             return reference.scope[reference.name]
 
+        if reference.readonly:
+            raise RuntimeErrorNOVA("Impossible de modifier une valeur via une référence en lecture seule.")
         value = self._evaluate(call.arguments[1].value)
         if value is None:
             raise RuntimeErrorNOVA("Une référence ne peut pas recevoir Nothing.")
@@ -1032,6 +1036,8 @@ class Runtime:
         if expected == "@":
             return isinstance(value, str)
         if expected == "Pointer":
+            return isinstance(value, ReferenceValue) and not value.readonly
+        if expected == "ConstPointer":
             return isinstance(value, ReferenceValue)
         if expected in self.types:
             return (
@@ -1048,6 +1054,8 @@ class Runtime:
         elif expected == "@":
             valid = isinstance(value, str)
         elif expected == "Pointer":
+            valid = isinstance(value, ReferenceValue) and not value.readonly
+        elif expected == "ConstPointer":
             valid = isinstance(value, ReferenceValue)
         elif expected in self.types:
             valid = (

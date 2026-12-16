@@ -173,3 +173,7 @@ field_alignment = field_align_of(<@Packet>, <@checksum>)
 ```
 
 Elles renvoient respectivement la taille et l'alignement du champ, y compris lorsqu'il s'agit d'une structure imbriquée. Comme `size_of`, `align_of` et `offset_of`, ces valeurs suivent actuellement le modèle logique d'alignement naturel du bootstrap. Elles ne constituent pas encore une garantie ABI pour une architecture ou un compilateur natif donné.
+
+## Références en lecture seule
+
+Le bootstrap expose `ref_const(variable)` pour créer une référence qui ne permet que la lecture. Son type statique est `ConstPointer`, accepté par `deref` et les paramètres de fonction déclarés `ConstPointer`. `store` exige un `Pointer` modifiable et refuse les références en lecture seule à l'exécution. Une constante peut ainsi être référencée en lecture seule, sans ouvrir de chemin de modification indirecte. Ces références restent symboliques et limitées à la durée de vie de leur portée : elles ne sont pas des adresses natives.

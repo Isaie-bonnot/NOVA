@@ -15,7 +15,7 @@ class SemanticError(ValueError):
 
 
 _FIXED_WIDTH_INTEGER_TYPES = {f"{sign}{bits}" for sign in ("u", "i") for bits in (8, 16, 32, 64)}
-_BUILTIN_TYPES = {"$", "@", "Nothing", "Boolean", "Pointer"} | _FIXED_WIDTH_INTEGER_TYPES
+_BUILTIN_TYPES = {"$", "@", "Nothing", "Boolean", "Pointer", "ConstPointer"} | _FIXED_WIDTH_INTEGER_TYPES
 
 
 class SemanticAnalyzer:
@@ -244,7 +244,7 @@ class SemanticAnalyzer:
         if isinstance(expression, CallExpression):
             for argument in expression.arguments:
                 self._infer(argument.value, scope, line)
-            if expression.name == "ref":
+            if expression.name in ("ref", "ref_const"):
                 if (
                     len(expression.arguments) != 1
                     or expression.arguments[0].name is not None
@@ -254,13 +254,13 @@ class SemanticAnalyzer:
                 name = expression.arguments[0].value.name
                 if self._strict_variable_names and name not in scope:
                     self._error(f"Variable inconnue : '{name}'.", line)
-                return "Pointer"
+                return "ConstPointer" if expression.name == "ref_const" else "Pointer"
             if expression.name == "deref":
                 if len(expression.arguments) != 1 or expression.arguments[0].name is not None:
                     self._error("'deref' attend une référence.", line)
                 pointer_type = self._infer(expression.arguments[0].value, scope, line)
-                if pointer_type != "Pointer":
-                    self._error("'deref' attend une valeur de type Pointer.", line)
+                if pointer_type not in ("Pointer", "ConstPointer"):
+                    self._error("'deref' attend une valeur de type Pointer ou ConstPointer.", line)
                 return None
             if expression.name == "store":
                 if len(expression.arguments) != 2 or any(
