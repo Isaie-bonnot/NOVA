@@ -253,6 +253,35 @@ class SemanticAnalyzer:
         if isinstance(expression, CallExpression):
             for argument in expression.arguments:
                 self._infer(argument.value, scope, line)
+            if expression.name in ("buffer_size", "buffer_read", "buffer_write", "buffer_append"):
+                counts = {"buffer_size": 1, "buffer_read": 3, "buffer_write": 3, "buffer_append": 2}
+                expected_count = counts[expression.name]
+                if len(expression.arguments) != expected_count or any(
+                    argument.name is not None for argument in expression.arguments
+                ):
+                    self._error(
+                        f"'{expression.name}' attend {expected_count} argument(s) positionnel(s).",
+                        line,
+                    )
+                buffer_type = self._infer(expression.arguments[0].value, scope, line)
+                if buffer_type is not None and buffer_type != "List":
+                    self._error(f"Le premier argument de '{expression.name}' doit être une liste d'octets.", line)
+                if expression.name == "buffer_size":
+                    return "$"
+                offset_index = 1
+                offset_type = self._infer(expression.arguments[offset_index].value, scope, line)
+                if offset_type is not None and not self._is_numeric_type(offset_type):
+                    self._error("L'offset du tampon doit être un entier.", line)
+                if expression.name == "buffer_read":
+                    length_type = self._infer(expression.arguments[2].value, scope, line)
+                    if length_type is not None and not self._is_numeric_type(length_type):
+                        self._error("La longueur à lire doit être un entier.", line)
+                    return "List"
+                bytes_index = 2 if expression.name == "buffer_write" else 1
+                bytes_type = self._infer(expression.arguments[bytes_index].value, scope, line)
+                if bytes_type is not None and bytes_type != "List":
+                    self._error("Les octets doivent être fournis dans une liste.", line)
+                return "$"
             if expression.name in ("to_le_bytes", "to_be_bytes", "from_le_bytes", "from_be_bytes"):
                 expected_count = 1 if expression.name in ("to_le_bytes", "to_be_bytes") else 2
                 if len(expression.arguments) != expected_count or any(
