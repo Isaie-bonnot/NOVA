@@ -270,7 +270,7 @@ class SemanticAnalyzer:
                 if pointer_type not in ("Pointer", "ConstPointer") and not (
                     pointer_type is not None and (pointer_type.startswith("Pointer_") or pointer_type.startswith("ConstPointer_"))
                 ):
-                    self._error("'deref' attend un pointeur.", line)
+                    self._error("'deref' attend une valeur de type Pointer ou ConstPointer (pointeur).", line)
                 if pointer_type and pointer_type.startswith("Pointer_"):
                     return pointer_type[8:]
                 if pointer_type and pointer_type.startswith("ConstPointer_"):
@@ -284,7 +284,7 @@ class SemanticAnalyzer:
                 pointer_expression = expression.arguments[0].value
                 pointer_type = self._infer(pointer_expression, scope, line)
                 if pointer_type != "Pointer" and not (pointer_type and pointer_type.startswith("Pointer_")):
-                    self._error("'store' attend un pointeur modifiable en premier argument.", line)
+                    self._error("'store' attend une valeur de type Pointer en premier argument (pointeur modifiable).", line)
                 actual = self._infer(expression.arguments[1].value, scope, line)
                 if (
                     isinstance(pointer_expression, CallExpression)
