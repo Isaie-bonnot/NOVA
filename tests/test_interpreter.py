@@ -792,3 +792,63 @@ while continuer {
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_object_method_receives_implicit_self(self):
+        source = """type Utilisateur {
+    nom: @
+}
+fn Utilisateur.saluer(message: @) returns @ {
+    result get(self, <@nom>) + message
+}
+utilisateur = Utilisateur {
+    nom = <@Isaie>
+}
+salutation = utilisateur.saluer(<@ bonjour>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["salutation"], "Isaie bonjour")
+
+    def test_object_methods_can_be_overloaded(self):
+        source = """type Calculatrice {
+    valeur: $
+}
+fn Calculatrice.ajouter(nombre: $) returns $ {
+    result get(self, <@valeur>) + nombre
+}
+fn Calculatrice.ajouter(texte: @) returns @ {
+    result texte
+}
+calculatrice = Calculatrice {
+    valeur = <$5>
+}
+nombre = calculatrice.ajouter(<$3>)
+texte = calculatrice.ajouter(<@NOVA>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["nombre"], 8)
+        self.assertEqual(result["texte"], "NOVA")
+
+    def test_method_requires_matching_receiver_type(self):
+        source = """type Utilisateur {
+    nom: @
+}
+type Produit {
+    nom: @
+}
+fn Utilisateur.saluer() returns @ {
+    result get(self, <@nom>)
+}
+produit = Produit {
+    nom = <@NOVA>
+}
+sortie = produit.saluer()"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Méthode inconnue"):
+            self.run_source(source)
+
+    def test_method_cannot_declare_self_parameter(self):
+        source = """type Utilisateur {
+    nom: @
+}
+fn Utilisateur.saluer(self: Utilisateur) returns @ {
+    result get(self, <@nom>)
+}"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "reçoit déjà son objet"):
+            self.run_source(source)
