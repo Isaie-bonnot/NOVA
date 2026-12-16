@@ -32,6 +32,8 @@ Travaux restants dans cette phase :
 - stabiliser la grammaire avec des tests de conformité ;
 - améliorer les performances et la couverture de tests.
 
+Voir [OS-STRATEGY.md](OS-STRATEGY.md) pour les exigences spécifiques à la compilation de composants système et au développement de NovaOS. Le profil système est un objectif de conception, pas une capacité déjà disponible dans le prototype.
+
 ## Phase 3 — Exécution et compilation
 
 - Ajouter le bytecode et la machine virtuelle.
