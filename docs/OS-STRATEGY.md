@@ -189,3 +189,8 @@ Les types de pointeurs typés sont vérifiés à la frontière des appels de fon
 ## Références typées vers les champs
 
 Un pointeur typé vers une structure peut produire une référence vers un champ avec `field_ref(pointer, <@champ>)`. Le type du champ est conservé dans le pointeur obtenu ; les champs entiers de largeur fixe et les champs qui sont eux-mêmes des structures sont adressables. L'opération peut être répétée pour traverser des structures imbriquées. Un pointeur constant produit uniquement des références constantes. Ces références restent symboliques, attachées à la durée de vie de la portée de la variable racine, et ne représentent pas encore un décalage mémoire ou une adresse native.
+
+
+## Opérations binaires sur entiers de largeur fixe
+
+NOVA expose `bit_and`, `bit_or`, `bit_xor` et `bit_not`, ainsi que `shift_left` et `shift_right`. Ces opérations exigent un entier signé ou non signé de largeur fixe ; les opérations binaires à deux opérandes imposent le même type. Les décalages vérifient que le nombre de bits est compris entre zéro et largeur moins un. Les décalages à gauche conservent les bits de largeur fixe (troncature modulo la largeur), tandis que les décalages à droite sont arithmétiques pour les types signés et logiques pour les types non signés. Elles servent notamment à manipuler des masques et des drapeaux de registres ; elles ne donnent pas encore accès aux registres matériels.

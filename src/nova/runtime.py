@@ -102,6 +102,7 @@ class Runtime:
         self._constants: set[str] = set()
         self._scope_constants: list[set[str]] = []
         self._global_declarations: list[set[str]] = []
+        self._integer_types_by_scope: dict[int, dict[str, str]] = {id(self.variables): {}}
 
     def execute(self, statements: list[Statement]) -> dict[str, Value]:
         # Register functions before running top-level statements.
@@ -449,6 +450,12 @@ class Runtime:
                         f"(ligne {statement.line})."
                     )
             target[statement.name] = value
+            integer_types = self._integer_types_by_scope.setdefault(id(target), {})
+            inferred_integer_type = self._runtime_integer_type(statement.value)
+            if inferred_integer_type in _FIXED_WIDTH_INTEGER_BITS:
+                integer_types[statement.name] = inferred_integer_type
+            elif statement.name not in integer_types:
+                integer_types.pop(statement.name, None)
 
     def _constant_names_for_scope(self, target: dict[str, Value]) -> set[str]:
         if target is self.variables:
@@ -527,6 +534,8 @@ class Runtime:
         if isinstance(expression, CallExpression):
             if expression.name == "get":
                 return self._get_property(expression)
+            if expression.name in ("bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right"):
+                return self._bitwise_builtin(expression)
             if expression.name in ("size_of", "align_of", "offset_of", "field_size_of", "field_align_of"):
                 return self._memory_layout_builtin(expression)
             if expression.name in ("ref", "ref_const", "ref_as", "ref_const_as", "field_ref", "deref", "store"):
@@ -941,6 +950,7 @@ class Runtime:
         declaration, bound_arguments = matches[0]
         local_scope: dict[str, Value] = {}
         self._scopes.append(local_scope)
+        self._integer_types_by_scope[id(local_scope)] = {}
         self._scope_constants.append(set())
         self._global_declarations.append(set())
         self._call_depth += 1
@@ -959,6 +969,8 @@ class Runtime:
                     value, parameter.value_type, f"paramètre '{parameter.name}'"
                 )
                 local_scope[parameter.name] = value
+                if parameter.value_type in _FIXED_WIDTH_INTEGER_BITS:
+                    self._integer_types_by_scope[id(local_scope)][parameter.name] = parameter.value_type
 
             try:
                 self._execute_statements(declaration.body)
@@ -969,6 +981,7 @@ class Runtime:
             self._call_depth -= 1
             self._loop_depth = caller_loop_depth
             self._scopes.pop()
+            self._integer_types_by_scope.pop(id(local_scope), None)
             self._scope_constants.pop()
             self._global_declarations.pop()
 
@@ -1059,6 +1072,86 @@ class Runtime:
             f"Le champ '{field_name}' de '{type_name}' utilise le type "
             f"'{field_type}', dont la disposition mémoire n'est pas définie."
         )
+
+    def _runtime_integer_type(self, expression: Expression) -> str | None:
+        if isinstance(expression, VariableReference):
+            scope = self._find_scope(expression.name)
+            if scope is None:
+                return None
+            return self._integer_types_by_scope.get(id(scope), {}).get(expression.name)
+        if isinstance(expression, CallExpression):
+            if expression.name in ("bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right"):
+                return self._runtime_integer_type(expression.arguments[0].value) if expression.arguments else None
+            if expression.name == "deref" and expression.arguments:
+                pointer = self._evaluate(expression.arguments[0].value)
+                return pointer.pointee_type if isinstance(pointer, ReferenceValue) else None
+            if expression.name == "field_ref":
+                pointer = self._evaluate(expression)
+                return pointer.pointee_type if isinstance(pointer, ReferenceValue) else None
+            overloads = self.functions.get(expression.name, [])
+            return next(
+                (
+                    item.declaration.return_type
+                    for item in overloads
+                    if item.declaration.return_type in _FIXED_WIDTH_INTEGER_BITS
+                ),
+                None,
+            )
+        return None
+
+    def _normalize_fixed_width_result(self, value: int, type_name: str) -> int:
+        bits = _FIXED_WIDTH_INTEGER_BITS[type_name]
+        mask = (1 << bits) - 1
+        normalized = value & mask
+        if type_name.startswith("i") and normalized & (1 << (bits - 1)):
+            normalized -= 1 << bits
+        return normalized
+
+    def _bitwise_builtin(self, call: CallExpression) -> Value:
+        unary = call.name == "bit_not"
+        expected = 1 if unary else 2
+        if len(call.arguments) != expected or any(
+            argument.name is not None for argument in call.arguments
+        ):
+            raise RuntimeErrorNOVA(
+                f"'{call.name}' attend {expected} argument(s) positionnel(s)."
+            )
+        left = self._evaluate(call.arguments[0].value)
+        if not isinstance(left, int) or isinstance(left, bool):
+            raise RuntimeErrorNOVA("Les opérations binaires exigent un entier de largeur fixe.")
+        type_name = self._runtime_integer_type(call.arguments[0].value)
+        if type_name is None:
+            raise RuntimeErrorNOVA("Le premier argument doit conserver un type entier fixe (u8 à u64 ou i8 à i64).")
+        bits = _FIXED_WIDTH_INTEGER_BITS[type_name]
+        mask = (1 << bits) - 1
+        if unary:
+            return self._normalize_fixed_width_result(~left, type_name)
+        right = self._evaluate(call.arguments[1].value)
+        if not isinstance(right, int) or isinstance(right, bool):
+            raise RuntimeErrorNOVA("Le second argument doit être un entier.")
+        if call.name in ("shift_left", "shift_right"):
+            if right < 0 or right >= bits:
+                raise RuntimeErrorNOVA(
+                    f"Le décalage doit être compris entre 0 et {bits - 1} pour '{type_name}'."
+                )
+            if call.name == "shift_left":
+                result = (left << right) & mask
+            elif type_name.startswith("u"):
+                result = (left & mask) >> right
+            else:
+                result = left >> right
+            return self._normalize_fixed_width_result(result, type_name)
+        if not _fits_fixed_width_integer(right, type_name):
+            raise RuntimeErrorNOVA(
+                f"Le second argument doit respecter les limites du type '{type_name}'."
+            )
+        if call.name == "bit_and":
+            result = left & right
+        elif call.name == "bit_or":
+            result = left | right
+        else:
+            result = left ^ right
+        return self._normalize_fixed_width_result(result, type_name)
 
     def _memory_layout_builtin(self, call: CallExpression) -> Value:
         expected_count = 1 if call.name in ("size_of", "align_of") else 2

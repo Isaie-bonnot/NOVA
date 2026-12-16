@@ -95,6 +95,70 @@ store(pointer, autre)"""
         with self.assertRaisesRegex(RuntimeErrorNOVA, "type pointé"):
             self.run_source(source)
 
+    def test_fixed_width_bitwise_operations(self):
+        source = """fn combine(flags: u32) returns u32 {
+    result bit_or(bit_and(flags, <$15>), <$32>)
+}
+resultat = combine(<$11>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["resultat"], 43)
+
+    def test_fixed_width_bit_not_uses_declared_width(self):
+        source = """fn invert(flags: u8) returns u8 {
+    result bit_not(flags)
+}
+resultat = invert(<$0>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["resultat"], 255)
+
+    def test_fixed_width_shift_operations(self):
+        source = """fn move(flags: u16) returns u16 {
+    result shift_right(shift_left(flags, <$3>), <$1>)
+}
+resultat = move(<$5>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["resultat"], 20)
+
+    def test_bitwise_operations_update_struct_register_field(self):
+        source = """type Register {
+    flags: u8
+}
+register = Register {
+    flags = <$5>
+}
+pointer = ref_as(register, <@Register>)
+flags_pointer = field_ref(pointer, <@flags>)
+flags = deref(flags_pointer)
+updated = bit_xor(bit_or(flags, <$8>), <$1>)
+store(flags_pointer, updated)
+resultat = get(register, <@flags>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["resultat"], 12)
+
+    def test_unsigned_right_shift_does_not_sign_extend(self):
+        source = """fn move(value: u8) returns u8 {
+    result shift_right(value, <$1>)
+}
+resultat = move(<$128>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["resultat"], 64)
+
+    def test_signed_right_shift_is_arithmetic(self):
+        source = """fn move(value: i8) returns i8 {
+    result shift_right(value, <$1>)
+}
+resultat = move(<$-4>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["resultat"], -2)
+
+    def test_shift_rejects_count_outside_width(self):
+        source = """fn move(value: u8) returns u8 {
+    result shift_left(value, <$8>)
+}
+resultat = move(<$1>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "décalage"):
+            self.run_source(source)
+
     def test_field_pointer_reads_and_writes_struct_field(self):
         source = """type Registre {
     code: u32
