@@ -26,9 +26,36 @@ Le prototype actuel est un interpréteur bootstrap exécuté par Python. Une cha
 
 Le profil système doit rendre les dépendances visibles : un service du noyau ne peut pas être utilisé avant son initialisation.
 
+## Types entiers de taille fixe (première capacité système)
+
+Le bootstrap reconnaît désormais les types entiers `u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32` et `i64` dans les signatures de fonctions et les propriétés de types personnalisés.
+
+- `uN` représente un entier non signé sur N bits ; `iN` un entier signé en complément à deux.
+- Les appels de fonctions et les valeurs de propriétés sont contrôlés à l'exécution : une valeur hors plage est rejetée, jamais tronquée silencieusement.
+- Les expressions numériques NOVA restent de type générique `$` ; elles peuvent alimenter un champ entier fixe, avec validation de plage au point d'entrée.
+- Les conversions explicites, la sémantique de débordement des opérations, les pointeurs et les adresses restent à spécifier avant toute utilisation matérielle réelle.
+
+Exemple de contrat de données :
+
+```nova
+type UefiMemoryRegion {
+    physical_base: u64
+    length: u64
+    kind: u32
+    attributes: u64
+}
+
+fn frame_is_valid(address: u64) returns Boolean {
+    result address > <$0>
+}
+```
+
+Cette étape fournit des types de données de largeur connue, pas encore un accès mémoire brut ni une ABI native.
+
 ## Capacités de langage à ajouter
+
 1. Compilation native : génération d'un format objet et liaison avec un linker adapté.
-2. Modèle mémoire : tailles entières explicites, pointeurs/références, alignement, structures à disposition définie et opérations atomiques.
+2. Modèle mémoire : pointeurs/références, alignement, structures à disposition définie et opérations atomiques (les types entiers fixes sont maintenant disponibles dans le bootstrap).
 3. Contrôle bas niveau : blocs unsafe ou équivalent, avec règles strictes et diagnostics.
 4. Interopérabilité ABI : conventions d'appel, symboles exportés/importés et liaison C.
 5. Organisation du binaire : sections, point d'entrée, symboles, options de linkage et script de liaison.
@@ -84,4 +111,4 @@ NOVA n'a pas besoin de tout remplacer dès le premier jour. Une première versio
 
 ## Limites actuelles
 
-Le prototype NOVA possède un lexer, un parser, un AST, un interpréteur et une première analyse sémantique des déclarations. Il ne possède pas encore de compilateur natif, de VM, d'ABI, de modèle de pointeurs ou de cible freestanding. Il ne peut donc pas encore compiler ni démarrer NovaOS.
+Le prototype NOVA possède un lexer, un parser, un AST, un interpréteur, une première analyse sémantique et des types entiers fixes avec contrôle de plage à l'exécution. Il ne possède pas encore de compilateur natif, de VM, d'ABI, de modèle de pointeurs ou de cible freestanding. Il ne peut donc pas encore compiler ni démarrer NovaOS.

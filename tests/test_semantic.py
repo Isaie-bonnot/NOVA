@@ -71,6 +71,23 @@ fn afficher(texte: @) returns @ {
     result n
 }""")
 
+    def test_accepts_fixed_width_integer_types_for_system_interfaces(self):
+        self.analyze("""type RegisterSnapshot {
+    flags: u64
+    status: u32
+    delta: i16
+}
+fn read_status(address: u64) returns u32 {
+    result <$0>
+}""")
+
+    def test_rejects_unknown_fixed_width_integer_type(self):
+        with self.assertRaisesRegex(SemanticError, "Type inconnu 'u128'"):
+            self.analyze("fn lire(adresse: u128) returns $ {\n    result <$0>\n}")
+
+    def test_accepts_arithmetic_on_fixed_width_integers(self):
+        self.analyze("fn incrementer(compteur: u64) returns u64 {\n    result compteur + <$1>\n}")
+
     def test_rejects_duplicate_type_declarations(self):
         with self.assertRaisesRegex(SemanticError, "Type déjà déclaré"):
             self.analyze("type Profil {\n}\ntype Profil {\n}")

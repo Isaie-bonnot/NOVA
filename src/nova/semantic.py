@@ -14,7 +14,8 @@ class SemanticError(ValueError):
     """Raised when a NOVA program is semantically inconsistent."""
 
 
-_BUILTIN_TYPES = {"$", "@", "Nothing", "Boolean"}
+_FIXED_WIDTH_INTEGER_TYPES = {f"{sign}{bits}" for sign in ("u", "i") for bits in (8, 16, 32, 64)}
+_BUILTIN_TYPES = {"$", "@", "Nothing", "Boolean"} | _FIXED_WIDTH_INTEGER_TYPES
 
 
 class SemanticAnalyzer:
@@ -133,8 +134,13 @@ class SemanticAnalyzer:
                 pending.extend(self.types[current].base_types)
         return False
 
+    def _is_numeric_type(self, value_type: str | None) -> bool:
+        return value_type == "$" or value_type in _FIXED_WIDTH_INTEGER_TYPES
+
     def _assignable(self, actual: str, expected: str) -> bool:
         if actual == expected:
+            return True
+        if actual == "$" and expected in _FIXED_WIDTH_INTEGER_TYPES:
             return True
         return actual in self.types and expected in self.types and self._is_subtype(actual, expected)
 
@@ -195,13 +201,13 @@ class SemanticAnalyzer:
             index = self._infer(expression.index, scope, line)
             if collection is not None and collection != "List":
                 self._error("L'indexation attend une liste.", line)
-            if index is not None and index != "$":
+            if index is not None and not self._is_numeric_type(index):
                 self._error("L'index d'une liste doit être un nombre entier.", line)
             return None
         if isinstance(expression, UnaryExpression):
             operand = self._infer(expression.operand, scope, line)
             expected = "Boolean" if expression.operator == "not" else "$"
-            if operand is not None and operand != expected:
+            if operand is not None and (operand != expected if expression.operator == "not" else not self._is_numeric_type(operand)):
                 self._error(
                     f"L'opérateur '{expression.operator}' attend "
                     f"'{expected}', pas '{operand}'.",
@@ -228,13 +234,13 @@ class SemanticAnalyzer:
                 return None
             if operator == "+" and left == right == "@":
                 return "@"
-            if left != "$" or right != "$":
+            if not self._is_numeric_type(left) or not self._is_numeric_type(right):
                 self._error(
                     f"L'opérateur '{operator}' attend deux nombres"
                     + (" ou deux textes pour '+'." if operator == "+" else "."),
                     line,
                 )
-            return "$"
+            return left if left == right and self._is_numeric_type(left) else "$"
         if isinstance(expression, CallExpression):
             for argument in expression.arguments:
                 self._infer(argument.value, scope, line)
@@ -285,7 +291,7 @@ class SemanticAnalyzer:
                 self._analyze_statements(statement.body, dict(scope), expected_return)
             elif isinstance(statement, RepeatStatement):
                 count = self._infer(statement.count, scope, statement.line)
-                if count is not None and count != "$":
+                if count is not None and not self._is_numeric_type(count):
                     self._error("Le nombre de répétitions doit être numérique.", statement.line)
                 self._analyze_statements(statement.body, dict(scope), expected_return)
             elif isinstance(statement, ForEachStatement):

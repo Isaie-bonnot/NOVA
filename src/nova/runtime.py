@@ -49,6 +49,19 @@ Value = str | int | float | bool | list["Value"] | ObjectValue | None
 MAX_LOOP_ITERATIONS = 100_000
 MAX_CALL_DEPTH = 200
 
+_FIXED_WIDTH_INTEGER_BITS = {f"{sign}{bits}": bits for sign in ("u", "i") for bits in (8, 16, 32, 64)}
+
+
+def _fits_fixed_width_integer(value: Value, type_name: str) -> bool:
+    """Return whether value fits a NOVA fixed-width integer type."""
+    bits = _FIXED_WIDTH_INTEGER_BITS.get(type_name)
+    if bits is None or isinstance(value, bool) or not isinstance(value, int):
+        return False
+    signed = type_name.startswith("i")
+    minimum = -(1 << (bits - 1)) if signed else 0
+    maximum = (1 << (bits - (1 if signed else 0))) - 1
+    return minimum <= value <= maximum
+
 
 @dataclass
 class Function:
@@ -107,7 +120,7 @@ class Runtime:
                 inherited_types[inherited.name] = inherited.value_type
             for property_declaration in declaration.properties:
                 value_type = property_declaration.value_type
-                if value_type not in ("$", "@") and value_type not in self.types:
+                if value_type not in ("$", "@") and value_type not in _FIXED_WIDTH_INTEGER_BITS and value_type not in self.types:
                     raise RuntimeErrorNOVA(
                         f"Type inconnu '{value_type}' pour la propriété "
                         f"'{property_declaration.name}'."
@@ -864,6 +877,8 @@ class Runtime:
     def _matches_type(self, value: Value, expected: str) -> bool:
         if expected == "$":
             return isinstance(value, (int, float)) and not isinstance(value, bool)
+        if expected in _FIXED_WIDTH_INTEGER_BITS:
+            return _fits_fixed_width_integer(value, expected)
         if expected == "@":
             return isinstance(value, str)
         if expected in self.types:
@@ -876,6 +891,8 @@ class Runtime:
     def _check_type(self, value: Value, expected: str, context: str) -> None:
         if expected == "$":
             valid = isinstance(value, (int, float)) and not isinstance(value, bool)
+        elif expected in _FIXED_WIDTH_INTEGER_BITS:
+            valid = _fits_fixed_width_integer(value, expected)
         elif expected == "@":
             valid = isinstance(value, str)
         elif expected in self.types:

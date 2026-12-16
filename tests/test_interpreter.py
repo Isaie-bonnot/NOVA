@@ -13,6 +13,48 @@ class InterpreterTests(unittest.TestCase):
         return Runtime().execute(statements)
 
 
+    def test_fixed_width_unsigned_integer_accepts_in_range_values(self):
+        source = """fn lire_registre(valeur: u32) returns u32 {
+    result valeur
+}
+sortie = lire_registre(<$4294967295>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["sortie"], 4294967295)
+
+    def test_fixed_width_unsigned_integer_rejects_negative_values(self):
+        source = """fn lire_registre(valeur: u32) returns u32 {
+    result valeur
+}
+sortie = lire_registre(<$-1>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Type incorrect"):
+            self.run_source(source)
+
+    def test_fixed_width_unsigned_integer_rejects_overflow(self):
+        source = """fn lire_registre(valeur: u8) returns u8 {
+    result valeur
+}
+sortie = lire_registre(<$256>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Type incorrect"):
+            self.run_source(source)
+
+    def test_fixed_width_signed_integer_accepts_negative_values(self):
+        source = """fn temperature(valeur: i16) returns i16 {
+    result valeur
+}
+sortie = temperature(<$-32768>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["sortie"], -32768)
+
+    def test_fixed_width_integer_object_properties_are_range_checked(self):
+        source = """type Device {
+    id: u16
+}
+d = Device {
+    id = <$65536>
+}"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Type incorrect"):
+            self.run_source(source)
+
     def test_function_returns_number(self):
         source = """fn additionner(a: $, b: $) returns $ {
     result a + b
