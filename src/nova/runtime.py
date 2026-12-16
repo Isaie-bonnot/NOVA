@@ -1,4 +1,5 @@
 """Execution environment for the NOVA bootstrap prototype."""
+import ctypes
 from dataclasses import dataclass
 
 from .parser import (
@@ -55,7 +56,16 @@ class ReferenceValue:
     field_name: str | None = None
 
 
-Value = str | int | float | bool | list["Value"] | ObjectValue | ReferenceValue | None
+@dataclass
+class NativeRegionValue:
+    """Owned, bounds-checked allocation in the host process native memory."""
+    storage: object | None
+    size: int
+    permissions: str
+    released: bool = False
+
+
+Value = str | int | float | bool | list["Value"] | ObjectValue | ReferenceValue | NativeRegionValue | None
 MAX_LOOP_ITERATIONS = 100_000
 MAX_CALL_DEPTH = 200
 
@@ -534,6 +544,8 @@ class Runtime:
         if isinstance(expression, CallExpression):
             if expression.name == "get":
                 return self._get_property(expression)
+            if expression.name in ("native_region", "native_region_size", "native_region_read", "native_region_write", "native_region_free"):
+                return self._native_region_builtin(expression)
             if expression.name in ("buffer_read_int", "buffer_write_int"):
                 return self._buffer_integer_builtin(expression)
             if expression.name in ("buffer_size", "buffer_read", "buffer_write", "buffer_append"):
@@ -1203,6 +1215,63 @@ class Runtime:
         if end > len(buffer):
             raise RuntimeErrorNOVA("Écriture du tampon hors limites : agrandissez-le avec 'buffer_append'.")
         buffer[offset:end] = additions
+        return len(additions)
+
+    def _native_region_builtin(self, call: CallExpression) -> Value:
+        counts = {"native_region": 2, "native_region_size": 1, "native_region_read": 3, "native_region_write": 3, "native_region_free": 1}
+        expected = counts[call.name]
+        if len(call.arguments) != expected or any(arg.name is not None for arg in call.arguments):
+            raise RuntimeErrorNOVA(f"'{call.name}' attend {expected} argument(s) positionnel(s).")
+        if call.name == "native_region":
+            size = self._evaluate(call.arguments[0].value)
+            mode_expr = call.arguments[1].value
+            if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
+                raise RuntimeErrorNOVA("La taille d'une région native doit être un entier strictement positif.")
+            if size > 67_108_864:
+                raise RuntimeErrorNOVA("La taille dépasse la limite de sécurité de 64 Mio.")
+            if not isinstance(mode_expr, TextLiteral) or mode_expr.value not in ("read_write", "read_only", "write_only"):
+                raise RuntimeErrorNOVA("Permission invalide : utilisez <@read_write>, <@read_only> ou <@write_only>.")
+            try:
+                storage = (ctypes.c_ubyte * size)()
+            except (MemoryError, OverflowError, OSError) as error:
+                raise RuntimeErrorNOVA(f"Allocation native impossible : {error}.") from error
+            return NativeRegionValue(storage, size, mode_expr.value)
+        region = self._evaluate(call.arguments[0].value)
+        if not isinstance(region, NativeRegionValue):
+            raise RuntimeErrorNOVA("L'argument doit être une région mémoire native.")
+        if region.released or region.storage is None:
+            raise RuntimeErrorNOVA("La région mémoire a déjà été libérée.")
+        if call.name == "native_region_size":
+            return region.size
+        if call.name == "native_region_free":
+            region.storage = None
+            region.released = True
+            return True
+        offset = self._evaluate(call.arguments[1].value)
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+            raise RuntimeErrorNOVA("L'offset natif doit être un entier positif ou nul.")
+        if call.name == "native_region_read":
+            if region.permissions == "write_only":
+                raise RuntimeErrorNOVA("La région ne possède pas la permission de lecture.")
+            length = self._evaluate(call.arguments[2].value)
+            if isinstance(length, bool) or not isinstance(length, int) or length < 0:
+                raise RuntimeErrorNOVA("La longueur native doit être un entier positif ou nul.")
+            end = offset + length
+            if end > region.size:
+                raise RuntimeErrorNOVA("Lecture native hors limites.")
+            storage = region.storage
+            return [int(storage[index]) for index in range(offset, end)]
+        if region.permissions == "read_only":
+            raise RuntimeErrorNOVA("La région ne possède pas la permission d'écriture.")
+        additions = self._evaluate(call.arguments[2].value)
+        if not isinstance(additions, list) or any(isinstance(byte, bool) or not isinstance(byte, int) or byte < 0 or byte > 255 for byte in additions):
+            raise RuntimeErrorNOVA("Les données natives doivent être une liste d'octets (0 à 255).")
+        end = offset + len(additions)
+        if end > region.size:
+            raise RuntimeErrorNOVA("Écriture native hors limites.")
+        storage = region.storage
+        for index, byte in enumerate(additions, start=offset):
+            storage[index] = byte
         return len(additions)
 
     def _buffer_integer_builtin(self, call: CallExpression) -> Value:
