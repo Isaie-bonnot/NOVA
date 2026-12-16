@@ -86,8 +86,8 @@ fn read_status(address: u64) returns u32 {
             self.analyze("fn lire(adresse: u128) returns $ {\n    result <$0>\n}")
 
     def test_byte_array_conversion_types_are_checked(self):
-        self.analyze("""fn encode(value: u32) returns List {
-    result to_le_bytes(value)
+        self.analyze("""fn encode(value: u32) returns u32 {
+    result from_le_bytes(to_le_bytes(value), <@u32>)
 }
 bytes = list { <$1>, <$2>, <$3>, <$4> }
 decoded = from_be_bytes(bytes, <@u32>)""")
