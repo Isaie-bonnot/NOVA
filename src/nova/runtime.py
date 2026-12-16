@@ -441,9 +441,7 @@ class Runtime:
                 if statement.name in constant_names:
                     raise RuntimeErrorNOVA(f"Impossible de modifier la constante '{statement.name}'.")
                 previous = target[statement.name]
-                if reference.pointee_type is not None and not _fits_fixed_width_integer(value, reference.pointee_type):
-            raise RuntimeErrorNOVA("La valeur écrite dépasse les limites du type pointé.")
-        if type(previous) is not type(value):
+                if type(previous) is not type(value):
                     raise RuntimeErrorNOVA(
                         f"Le type de '{statement.name}' ne peut pas changer "
                         f"(ligne {statement.line})."
@@ -661,6 +659,8 @@ class Runtime:
         if value is None:
             raise RuntimeErrorNOVA("Une référence ne peut pas recevoir Nothing.")
         previous = reference.scope[reference.name]
+        if reference.pointee_type is not None and not _fits_fixed_width_integer(value, reference.pointee_type):
+            raise RuntimeErrorNOVA("La valeur écrite dépasse les limites du type pointé.")
         if type(previous) is not type(value):
             raise RuntimeErrorNOVA(
                 f"Type incompatible lors de l'écriture via la référence '{reference.name}'."
