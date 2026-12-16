@@ -108,6 +108,25 @@ offset = offset_of(<@Header>, <@flags>)""")
 }
 offset = offset_of(<@Header>, <@missing>)""")
 
+    def test_accepts_typed_pointer_signatures_and_fields(self):
+        self.analyze("""type Device {
+    registers: u32*
+    parent: Device*
+}
+fn read_registers(address: u32*) returns u32* {
+    result address
+}""")
+
+    def test_accepts_null_for_typed_pointer(self):
+        self.analyze("""fn open_device(address: u8*) returns Boolean {
+    result true
+}
+resultat = open_device(null)""")
+
+    def test_rejects_pointer_to_unknown_type(self):
+        with self.assertRaisesRegex(SemanticError, "Type inconnu 'Missing\\*'"):
+            self.analyze("fn use(pointer: Missing*) returns Nothing {\\n}")
+
     def test_rejects_duplicate_type_declarations(self):
         with self.assertRaisesRegex(SemanticError, "Type déjà déclaré"):
             self.analyze("type Profil {\n}\ntype Profil {\n}")
