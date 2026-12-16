@@ -158,10 +158,15 @@ export fn doubler(nombre: $) returns $ {
 
 Le chargeur vérifie l'existence du fichier, refuse les chemins qui sortent du
 dossier du projet et exige que les déclarations d'un module soient exportées.
-Les fonctions exportées d'un même module peuvent s'appeler entre elles.
-Pour cette première version, les modules imbriqués, les exports de types et de
-variables, les chemins de sous-dossiers et les imports circulaires ne sont pas
-pris en charge.
+Les fonctions exportées d'un même module peuvent s'appeler entre elles. Les
+imports imbriqués sont pris en charge : un module peut importer un autre module
+du même dossier, et les appels utilisent le chemin qualifié, par exemple
+`calculs.outils.doubler(...)` depuis le fichier principal. Les modules sont
+chargés une seule fois par espace de noms et les cycles d'import sont détectés
+avec un message d'erreur explicite.
+
+Les exports de types et de variables ainsi que les chemins de sous-dossiers ne
+sont pas encore pris en charge.
 
 ## 6. Objets et types personnalisés
 
