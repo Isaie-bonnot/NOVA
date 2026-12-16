@@ -119,6 +119,42 @@ resultat = move(<$5>)"""
         result = self.run_source(source)
         self.assertEqual(result["resultat"], 20)
 
+    def test_bit_test_set_clear_and_toggle(self):
+        source = """fn update(value: u8) returns u8 {
+    result bit_clear(bit_toggle(bit_set(value, <$2>), <$1>), <$0>)
+}
+resultat = update(<$1>)
+present = bit_test(resultat, <$2>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["resultat"], 4)
+        self.assertTrue(result["present"])
+
+    def test_extract_and_insert_bit_fields(self):
+        source = """fn update(value: u16) returns u16 {
+    result insert_bits(value, <$4>, <$3>, <$5>)
+}
+updated = update(<$0>)
+extrait = extract_bits(updated, <$4>, <$3>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["updated"], 80)
+        self.assertEqual(result["extrait"], 5)
+
+    def test_insert_bit_field_rejects_value_that_does_not_fit(self):
+        source = """fn update(value: u8) returns u8 {
+    result insert_bits(value, <$2>, <$2>, <$4>)
+}
+updated = update(<$0>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "dépasse la capacité"):
+            self.run_source(source)
+
+    def test_bit_field_rejects_range_outside_integer_width(self):
+        source = """fn update(value: u8) returns u8 {
+    result extract_bits(value, <$7>, <$2>)
+}
+updated = update(<$0>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "largeur du champ"):
+            self.run_source(source)
+
     def test_bitwise_operations_update_struct_register_field(self):
         source = """type Register {
     flags: u8
