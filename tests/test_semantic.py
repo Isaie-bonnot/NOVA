@@ -88,6 +88,25 @@ fn read_status(address: u64) returns u32 {
     def test_accepts_arithmetic_on_fixed_width_integers(self):
         self.analyze("fn incrementer(compteur: u64) returns u64 {\n    result compteur + <$1>\n}")
 
+    def test_pointer_reference_builtins_are_statically_typed(self):
+        self.analyze("""value = <$4>
+pointer = ref(value)
+store(pointer, <$8>)
+result = deref(pointer)""")
+
+    def test_pointer_reference_rejects_unknown_variable(self):
+        with self.assertRaisesRegex(SemanticError, "Variable inconnue : 'missing'"):
+            self.analyze("pointer = ref(missing)")
+
+    def test_pointer_store_rejects_incompatible_value(self):
+        with self.assertRaisesRegex(SemanticError, "Type incompatible pour l'écriture"):
+            self.analyze("""value = <$4>
+store(ref(value), <@wrong>)""")
+
+    def test_pointer_dereference_rejects_non_pointer(self):
+        with self.assertRaisesRegex(SemanticError, "deref' attend une valeur de type Pointer"):
+            self.analyze("value = deref(<$3>)")
+
     def test_memory_layout_builtins_are_statically_typed(self):
         self.analyze("""type Header {
     tag: u8
