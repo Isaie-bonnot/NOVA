@@ -38,6 +38,7 @@ Travaux restants dans cette phase :
 - [x] Ajouter une primitive `byte_swap` pour inverser l’ordre des octets des entiers de largeur fixe ;
 - [x] Encoder et décoder des entiers de largeur fixe en listes d’octets little-endian et big-endian ;
 - [x] Ajouter des primitives de tampon binaire avec lecture, écriture, ajout et contrôles de limites ;
+- [x] Lire et écrire des entiers typés dans les tampons avec choix explicite de l’endianness ;
 - [ ] Définir les pointeurs natifs, l’arithmétique, les durées de vie et les blocs unsafe ;
 - [ ] Étendre l'analyse sémantique aux expressions, portées et appels ;
 - séparer progressivement l'analyse sémantique du runtime ;
