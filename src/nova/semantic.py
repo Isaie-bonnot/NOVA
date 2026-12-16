@@ -77,12 +77,6 @@ class SemanticAnalyzer:
     ) -> None:
         signatures: dict[tuple[str, tuple[str, ...]], int] = {}
         for function in functions:
-            owner = None
-            if "." in function.name:
-                possible_owner, _method_name = function.name.split(".", 1)
-                if possible_owner in types:
-                    owner = possible_owner
-
             for parameter in function.parameters:
                 if parameter.value_type not in _BUILTIN_TYPES and parameter.value_type not in types:
                     self._error(
@@ -96,14 +90,6 @@ class SemanticAnalyzer:
                     f"pour '{function.name}'.",
                     function.line,
                 )
-            if function.return_type == "Nothing" and function.parameters and any(
-                parameter.default_value is not None for parameter in function.parameters
-            ):
-                # Nothing is a return type, not a parameter type; this branch is
-                # intentionally absent from parameter validation and retained
-                # only as a guard against future signature normalization changes.
-                pass
-
             parameter_types = tuple(parameter.value_type for parameter in function.parameters)
             key = (function.name, parameter_types)
             if key in signatures:
