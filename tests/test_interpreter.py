@@ -70,8 +70,8 @@ after = value"""
 pointer = ref(value)
 store(pointer, <$9>)
 value = value + <$1>
-result = deref(pointer)"""
-        self.assertEqual(self.run_source(source)["result"], 10)
+observed = deref(pointer)"""
+        self.assertEqual(self.run_source(source)["observed"], 10)
 
     def test_reference_rejects_non_variable_target(self):
         with self.assertRaisesRegex(RuntimeErrorNOVA, "directement le nom d'une variable"):
@@ -94,7 +94,7 @@ store(pointer, <@wrong>)"""
         source = """value = <$5>
 pointer = ref(value)
 delete value
-result = deref(pointer)"""
+observed = deref(pointer)"""
         with self.assertRaisesRegex(RuntimeErrorNOVA, "n'existe plus"):
             self.run_source(source)
 
@@ -114,8 +114,8 @@ value = deref(pointer)"""
 }
 value = <$3>
 update(ref(value))
-result = value"""
-        self.assertEqual(self.run_source(source)["result"], 12)
+observed = value"""
+        self.assertEqual(self.run_source(source)["observed"], 12)
 
     def test_size_of_uses_natural_field_alignment(self):
         source = """type Header {
