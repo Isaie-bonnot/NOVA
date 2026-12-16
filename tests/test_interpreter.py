@@ -852,3 +852,83 @@ fn Utilisateur.saluer(self: Utilisateur) returns @ {
 }"""
         with self.assertRaisesRegex(RuntimeErrorNOVA, "reçoit déjà son objet"):
             self.run_source(source)
+
+    def test_single_inheritance_includes_parent_properties(self):
+        source = """type Personne {
+    nom: @
+}
+type Administrateur extends Personne {
+    niveau: $
+}
+admin = Administrateur {
+    nom = <@Isaie>
+    niveau = <$3>
+}
+nom = get(admin, <@nom>)
+admin {
+    nom = <@Nova>
+}
+nouveau_nom = get(admin, <@nom>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["nom"], "Isaie")
+        self.assertEqual(result["nouveau_nom"], "Nova")
+
+    def test_subtype_is_accepted_where_parent_type_is_expected(self):
+        source = """type Animal {
+    nom: @
+}
+type Chien extends Animal {
+    race: @
+}
+fn identifier(animal: Animal) returns @ {
+    result get(animal, <@nom>)
+}
+chien = Chien {
+    nom = <@Rex>
+    race = <@Berger>
+}
+nom = identifier(chien)"""
+        result = self.run_source(source)
+        self.assertEqual(result["nom"], "Rex")
+
+    def test_child_inherits_parent_methods(self):
+        source = """type Animal {
+    nom: @
+}
+type Chien extends Animal {
+    race: @
+}
+fn Animal.present() returns @ {
+    result get(self, <@nom>)
+}
+chien = Chien {
+    nom = <@Rex>
+    race = <@Berger>
+}
+nom = chien.present()"""
+        result = self.run_source(source)
+        self.assertEqual(result["nom"], "Rex")
+
+    def test_inheritance_cycle_is_rejected(self):
+        source = """type Premier extends Second {
+}
+type Second extends Premier {
+}"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Cycle d'héritage"):
+            self.run_source(source)
+
+    def test_inherited_property_cannot_be_redeclared(self):
+        source = """type Parent {
+    nom: @
+}
+type Enfant extends Parent {
+    nom: @
+}"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "existe déjà dans le type parent"):
+            self.run_source(source)
+
+    def test_unknown_parent_type_is_rejected(self):
+        source = """type Enfant extends Inconnu {
+}"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Type parent inconnu"):
+            self.run_source(source)
