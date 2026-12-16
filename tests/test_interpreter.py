@@ -121,7 +121,7 @@ resultat = move(<$5>)"""
 
     def test_bit_test_set_clear_and_toggle(self):
         source = """fn update(value: u8) returns u8 {
-    result bit_clear(bit_toggle(bit_set(value, <$2>), <$1>), <$0>)
+    result bit_clear(bit_toggle(bit_set(value, <$2>), <$1>), <$1>)
 }
 resultat = update(<$1>)
 present = bit_test(resultat, <$2>)"""
