@@ -103,6 +103,26 @@ resultat = combine(<$11>)"""
         result = self.run_source(source)
         self.assertEqual(result["resultat"], 43)
 
+    def test_byte_swap_preserves_fixed_width_and_reverses_bytes(self):
+        source = """fn swap(value: u32) returns u32 {
+    result byte_swap(value)
+}
+resultat = swap(<$305419896>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["resultat"], 2018915346)
+
+    def test_byte_swap_handles_signed_fixed_width_values(self):
+        source = """fn swap(value: i16) returns i16 {
+    result byte_swap(value)
+}
+resultat = swap(<$-2>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["resultat"], -257)
+
+    def test_byte_swap_rejects_generic_integer(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "type entier fixe"):
+            self.run_source("resultat = byte_swap(<$1>)")
+
     def test_fixed_width_bit_not_uses_declared_width(self):
         source = """fn invert(flags: u8) returns u8 {
     result bit_not(flags)
