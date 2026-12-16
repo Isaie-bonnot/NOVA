@@ -55,6 +55,62 @@ d = Device {
         with self.assertRaisesRegex(RuntimeErrorNOVA, "Type incorrect"):
             self.run_source(source)
 
+    def test_size_of_uses_natural_field_alignment(self):
+        source = """type Header {
+    tag: u8
+    flags: u32
+    length: u64
+}
+taille = size_of(<@Header>)
+alignement = align_of(<@Header>)
+decalage_flags = offset_of(<@Header>, <@flags>)
+decalage_length = offset_of(<@Header>, <@length>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["taille"], 16)
+        self.assertEqual(result["alignement"], 8)
+        self.assertEqual(result["decalage_flags"], 4)
+        self.assertEqual(result["decalage_length"], 8)
+
+    def test_memory_layout_supports_nested_custom_types(self):
+        source = """type Pair {
+    first: u16
+    second: u16
+}
+type Packet {
+    marker: u8
+    pair: Pair
+    checksum: u32
+}
+taille = size_of(<@Packet>)
+offset = offset_of(<@Packet>, <@checksum>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["taille"], 12)
+        self.assertEqual(result["offset"], 8)
+
+    def test_memory_layout_rejects_unspecified_dynamic_field_types(self):
+        source = """type InvalidHeader {
+    name: @
+}
+taille = size_of(<@InvalidHeader>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "disposition mémoire n'est pas définie"):
+            self.run_source(source)
+
+    def test_memory_layout_rejects_recursive_types(self):
+        source = """type Recursive {
+    next: Recursive
+}
+taille = size_of(<@Recursive>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Disposition mémoire récursive"):
+            self.run_source(source)
+
+    def test_memory_layout_rejects_unknown_field(self):
+        source = """type Header {
+    tag: u8
+}
+offset = offset_of(<@Header>, <@missing>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Champ inconnu 'missing'"):
+            self.run_source(source)
+
     def test_function_returns_number(self):
         source = """fn additionner(a: $, b: $) returns $ {
     result a + b

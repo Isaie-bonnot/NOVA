@@ -111,4 +111,31 @@ NOVA n'a pas besoin de tout remplacer dès le premier jour. Une première versio
 
 ## Limites actuelles
 
-Le prototype NOVA possède un lexer, un parser, un AST, un interpréteur, une première analyse sémantique et des types entiers fixes avec contrôle de plage à l'exécution. Il ne possède pas encore de compilateur natif, de VM, d'ABI, de modèle de pointeurs ou de cible freestanding. Il ne peut donc pas encore compiler ni démarrer NovaOS.
+Le prototype NOVA possède un lexer, un parser, un AST, un interpréteur, une première analyse sémantique et des types entiers fixes avec contrôle de plage à l'exécution. Il sait aussi calculer la taille, l'alignement et les offsets de structures composées de types entiers fixes. Il ne possède pas encore de compilateur natif, de VM, d'ABI, de modèle de pointeurs ou de cible freestanding. Il ne peut donc pas encore compiler ni démarrer NovaOS.
+
+
+## Calcul de disposition mémoire des structures
+
+Les types personnalisés composés uniquement de champs entiers fixes (`u8` à `u64`, `i8` à `i64`) ou d'autres structures compatibles peuvent maintenant être interrogés avec :
+
+- `size_of(<@Type>)` : taille totale en octets ;
+- `align_of(<@Type>)` : alignement naturel requis ;
+- `offset_of(<@Type>, <@champ>)` : position du champ en octets depuis le début.
+
+Le calcul applique un alignement naturel de chaque champ, puis un arrondi de la taille finale à l'alignement maximal de la structure. Les structures imbriquées sont prises en charge. Les champs texte, nombres génériques (`$`), listes, champs dynamiques et types récursifs sont refusés : leur représentation binaire n'est pas encore spécifiée.
+
+Exemple :
+
+```nova
+type UefiMemoryRegion {
+    kind: u32
+    physical_base: u64
+    length: u64
+    attributes: u64
+}
+
+bytes = size_of(<@UefiMemoryRegion>)
+base_offset = offset_of(<@UefiMemoryRegion>, <@physical_base>)
+```
+
+Ces fonctions décrivent une disposition logique calculée par le bootstrap ; elles ne lisent ni n'écrivent la mémoire physique et ne garantissent pas encore la compatibilité avec une ABI native particulière.
