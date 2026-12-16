@@ -110,37 +110,37 @@ valeur = outils.calculer(b = <$5>, a = <$3>)
 
     def test_nested_module_import(self):
         result = self.run_project({
-            "main.nova": "import calculs\\nvaleur = calculs.carre(<$5>)\\n",
+            "main.nova": "import calculs\nvaleur = calculs.carre(<$5>)\n",
             "calculs.nova": (
-                "import outils\\n"
-                "export fn carre(n: $) returns $ {\\n"
-                "    result outils.doubler(n) * n\\n"
-                "}\\n"
+                "import outils\n"
+                "export fn carre(n: $) returns $ {\n"
+                "    result outils.doubler(n) * n\n"
+                "}\n"
             ),
             "outils.nova": (
-                "export fn doubler(n: $) returns $ {\\n"
-                "    result n * <$2>\\n"
-                "}\\n"
+                "export fn doubler(n: $) returns $ {\n"
+                "    result n * <$2>\n"
+                "}\n"
             ),
         })
         self.assertEqual(result["valeur"], 50)
 
     def test_nested_module_can_call_its_own_exports(self):
         result = self.run_project({
-            "main.nova": "import niveau1\\nvaleur = niveau1.calculer(<$4>)\\n",
+            "main.nova": "import niveau1\nvaleur = niveau1.calculer(<$4>)\n",
             "niveau1.nova": (
-                "import niveau2\\n"
-                "export fn calculer(n: $) returns $ {\\n"
-                "    result niveau2.doubler(n) + additionner_un(n)\\n"
-                "}\\n"
-                "export fn additionner_un(n: $) returns $ {\\n"
-                "    result n + <$1>\\n"
-                "}\\n"
+                "import niveau2\n"
+                "export fn calculer(n: $) returns $ {\n"
+                "    result niveau2.doubler(n) + additionner_un(n)\n"
+                "}\n"
+                "export fn additionner_un(n: $) returns $ {\n"
+                "    result n + <$1>\n"
+                "}\n"
             ),
             "niveau2.nova": (
-                "export fn doubler(n: $) returns $ {\\n"
-                "    result n * <$2>\\n"
-                "}\\n"
+                "export fn doubler(n: $) returns $ {\n"
+                "    result n * <$2>\n"
+                "}\n"
             ),
         })
         self.assertEqual(result["valeur"], 13)
@@ -148,13 +148,13 @@ valeur = outils.calculer(b = <$5>, a = <$3>)
     def test_circular_import_is_reported(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "main.nova").write_text("import premier\\n", encoding="utf-8")
+            (root / "main.nova").write_text("import premier\n", encoding="utf-8")
             (root / "premier.nova").write_text(
-                "import second\\nexport fn un() returns $ {\\n    result <$1>\\n}\\n",
+                "import second\nexport fn un() returns $ {\n    result <$1>\n}\n",
                 encoding="utf-8",
             )
             (root / "second.nova").write_text(
-                "import premier\\nexport fn deux() returns $ {\\n    result <$2>\\n}\\n",
+                "import premier\nexport fn deux() returns $ {\n    result <$2>\n}\n",
                 encoding="utf-8",
             )
             with self.assertRaisesRegex(ModuleLoadError, "circulaire"):
@@ -164,11 +164,11 @@ valeur = outils.calculer(b = <$5>, a = <$3>)
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "main.nova").write_text(
-                "import outils\\nimport outils\\nvaleur = outils.doubler(<$3>)\\n",
+                "import outils\nimport outils\nvaleur = outils.doubler(<$3>)\n",
                 encoding="utf-8",
             )
             (root / "outils.nova").write_text(
-                "export fn doubler(n: $) returns $ {\\n    result n * <$2>\\n}\\n",
+                "export fn doubler(n: $) returns $ {\n    result n * <$2>\n}\n",
                 encoding="utf-8",
             )
             statements = load_program(root / "main.nova")
