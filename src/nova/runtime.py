@@ -534,6 +534,8 @@ class Runtime:
         if isinstance(expression, CallExpression):
             if expression.name == "get":
                 return self._get_property(expression)
+            if expression.name in ("to_le_bytes", "to_be_bytes", "from_le_bytes", "from_be_bytes"):
+                return self._byte_array_builtin(expression)
             if expression.name in ("byte_swap", "bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right", "bit_test", "bit_set", "bit_clear", "bit_toggle", "extract_bits", "insert_bits"):
                 return self._bitwise_builtin(expression)
             if expression.name in ("size_of", "align_of", "offset_of", "field_size_of", "field_align_of"):
@@ -1098,6 +1100,45 @@ class Runtime:
                 None,
             )
         return None
+
+    def _byte_array_builtin(self, call: CallExpression) -> Value:
+        is_encode = call.name in ("to_le_bytes", "to_be_bytes")
+        expected = 1 if is_encode else 2
+        if len(call.arguments) != expected or any(
+            argument.name is not None for argument in call.arguments
+        ):
+            raise RuntimeErrorNOVA(
+                f"'{call.name}' attend {expected} argument(s) positionnel(s)."
+            )
+        if is_encode:
+            value = self._evaluate(call.arguments[0].value)
+            type_name = self._runtime_integer_type(call.arguments[0].value)
+            if type_name not in _FIXED_WIDTH_INTEGER_BITS or not _fits_fixed_width_integer(value, type_name):
+                raise RuntimeErrorNOVA(
+                    f"'{call.name}' exige un entier signé ou non signé de largeur fixe."
+                )
+            byte_count = _FIXED_WIDTH_INTEGER_BITS[type_name] // 8
+            byteorder = "little" if call.name == "to_le_bytes" else "big"
+            return list(value.to_bytes(byte_count, byteorder, signed=type_name.startswith("i")))
+        raw_bytes = self._evaluate(call.arguments[0].value)
+        type_expression = call.arguments[1].value
+        if not isinstance(raw_bytes, list):
+            raise RuntimeErrorNOVA(f"Le premier argument de '{call.name}' doit être une liste d'octets.")
+        if not isinstance(type_expression, TextLiteral):
+            raise RuntimeErrorNOVA("Le type cible doit être fourni sous forme de texte.")
+        type_name = type_expression.value
+        if type_name not in _FIXED_WIDTH_INTEGER_BITS:
+            raise RuntimeErrorNOVA(f"Type entier fixe inconnu : '{type_name}'.")
+        expected_bytes = _FIXED_WIDTH_INTEGER_BITS[type_name] // 8
+        if len(raw_bytes) != expected_bytes:
+            raise RuntimeErrorNOVA(
+                f"'{call.name}' attend exactement {expected_bytes} octet(s) pour '{type_name}', "
+                f"{len(raw_bytes)} reçu(s)."
+            )
+        if any(isinstance(byte, bool) or not isinstance(byte, int) or byte < 0 or byte > 255 for byte in raw_bytes):
+            raise RuntimeErrorNOVA("Chaque élément de la liste doit être un octet compris entre 0 et 255.")
+        byteorder = "little" if call.name == "from_le_bytes" else "big"
+        return int.from_bytes(bytes(raw_bytes), byteorder, signed=type_name.startswith("i"))
 
     def _normalize_fixed_width_result(self, value: int, type_name: str) -> int:
         bits = _FIXED_WIDTH_INTEGER_BITS[type_name]

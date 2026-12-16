@@ -85,6 +85,21 @@ fn read_status(address: u64) returns u32 {
         with self.assertRaisesRegex(SemanticError, "Type inconnu 'u128'"):
             self.analyze("fn lire(adresse: u128) returns $ {\n    result <$0>\n}")
 
+    def test_byte_array_conversion_types_are_checked(self):
+        self.analyze("""fn encode(value: u32) returns u32 {
+    result from_le_bytes(to_le_bytes(value), <@u32>)
+}
+bytes = list { <$1>, <$2>, <$3>, <$4> }
+decoded = from_be_bytes(bytes, <@u32>)""")
+
+    def test_byte_array_encoding_rejects_generic_integer(self):
+        with self.assertRaisesRegex(SemanticError, "entier de largeur fixe"):
+            self.analyze("bytes = to_le_bytes(<$1>)")
+
+    def test_byte_array_decoding_rejects_unknown_target_type(self):
+        with self.assertRaisesRegex(SemanticError, "type cible"):
+            self.analyze("bytes = list { <$1> }\nvalue = from_be_bytes(bytes, <@u128>)")
+
     def test_byte_swap_requires_fixed_width_integer(self):
         self.analyze("""fn swap(value: u32) returns u32 {
     result byte_swap(value)
