@@ -1481,6 +1481,8 @@ class Runtime:
             return _fits_fixed_width_integer(value, expected)
         if expected == "@":
             return isinstance(value, str)
+        if expected == "MemoryRegion":
+            return isinstance(value, MemoryRegionValue)
         if expected == "Pointer":
             return isinstance(value, ReferenceValue) and not value.readonly
         if expected == "ConstPointer":
@@ -1503,6 +1505,8 @@ class Runtime:
             valid = _fits_fixed_width_integer(value, expected)
         elif expected == "@":
             valid = isinstance(value, str)
+        elif expected == "MemoryRegion":
+            valid = isinstance(value, MemoryRegionValue)
         elif expected == "Pointer":
             valid = isinstance(value, ReferenceValue) and not value.readonly
         elif expected == "ConstPointer":
