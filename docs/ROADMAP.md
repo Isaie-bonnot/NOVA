@@ -71,3 +71,6 @@ L'auto-hébergement est un objectif à long terme : il dépend d'abord d'un lang
 ## Principe de réalisation
 
 Les questions de conception ont défini une vision ambitieuse de l'écosystème. Le développement devra être progressif : commencer par un noyau de langage petit mais cohérent, puis ajouter les fonctionnalités et outils par étapes testables.
+
+
+- [x] Conserver le type de la valeur référencée dans l'analyse sémantique du bootstrap et vérifier les lectures/écritures à travers les alias de références.

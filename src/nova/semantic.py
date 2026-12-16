@@ -254,13 +254,17 @@ class SemanticAnalyzer:
                 name = expression.arguments[0].value.name
                 if self._strict_variable_names and name not in scope:
                     self._error(f"Variable inconnue : '{name}'.", line)
-                return "Pointer"
+                target_type = scope.get(name)
+                return f"Pointer:{target_type}" if target_type is not None else "Pointer"
             if expression.name == "deref":
                 if len(expression.arguments) != 1 or expression.arguments[0].name is not None:
                     self._error("'deref' attend une référence.", line)
                 pointer_type = self._infer(expression.arguments[0].value, scope, line)
-                if pointer_type != "Pointer":
-                    self._error("'deref' attend une valeur de type Pointer.", line)
+                if pointer_type == "Pointer":
+                    return None
+                if isinstance(pointer_type, str) and pointer_type.startswith("Pointer:"):
+                    return pointer_type.split(":", 1)[1]
+                self._error("'deref' attend une valeur de type Pointer.", line)
                 return None
             if expression.name == "store":
                 if len(expression.arguments) != 2 or any(
@@ -269,22 +273,12 @@ class SemanticAnalyzer:
                     self._error("'store' attend une référence et une valeur.", line)
                 pointer_expression = expression.arguments[0].value
                 pointer_type = self._infer(pointer_expression, scope, line)
-                if pointer_type != "Pointer":
+                if pointer_type != "Pointer" and not (isinstance(pointer_type, str) and pointer_type.startswith("Pointer:")):
                     self._error("'store' attend une valeur de type Pointer en premier argument.", line)
                 actual = self._infer(expression.arguments[1].value, scope, line)
-                if (
-                    isinstance(pointer_expression, CallExpression)
-                    and pointer_expression.name == "ref"
-                    and pointer_expression.arguments
-                    and isinstance(pointer_expression.arguments[0].value, VariableReference)
-                ):
-                    target_name = pointer_expression.arguments[0].value.name
-                    expected = scope.get(target_name)
-                    if expected is not None and actual is not None and not self._assignable(actual, expected):
-                        self._error(
-                            f"Type incompatible pour l'écriture via la référence '{target_name}'.",
-                            line,
-                        )
+                expected = pointer_type.split(":", 1)[1] if isinstance(pointer_type, str) and pointer_type.startswith("Pointer:") else None
+                if expected is not None and actual is not None and not self._assignable(actual, expected):
+                    self._error(f"Type incompatible pour l'écriture via la référence (type attendu '{expected}').", line)
                 return "Nothing"
             if expression.name in ("size_of", "align_of", "offset_of", "field_size_of", "field_align_of"):
                 expected_count = 1 if expression.name in ("size_of", "align_of") else 2

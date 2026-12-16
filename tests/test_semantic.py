@@ -107,6 +107,25 @@ store(ref(value), <@wrong>)""")
         with self.assertRaisesRegex(SemanticError, "deref' attend une valeur de type Pointer"):
             self.analyze("value = deref(<$3>)")
 
+    def test_pointer_dereference_preserves_referenced_type(self):
+        self.analyze("""value = <$3>
+pointer = ref(value)
+observed = deref(pointer)""")
+
+    def test_pointer_dereference_rejects_incompatible_assignment(self):
+        with self.assertRaisesRegex(SemanticError, "Type incompatible pour 'observed'"):
+            self.analyze("""value = <$3>
+pointer = ref(value)
+observed = <@texte>
+observed = deref(pointer)""")
+
+    def test_pointer_store_checks_type_after_alias_assignment(self):
+        with self.assertRaisesRegex(SemanticError, "type attendu"):
+            self.analyze("""value = <$3>
+pointer = ref(value)
+alias = pointer
+store(alias, <@texte>)""")
+
     def test_memory_layout_builtins_are_statically_typed(self):
         self.analyze("""type Header {
     tag: u8
