@@ -244,6 +244,29 @@ class SemanticAnalyzer:
         if isinstance(expression, CallExpression):
             for argument in expression.arguments:
                 self._infer(argument.value, scope, line)
+            if expression.name in ("size_of", "align_of", "offset_of"):
+                expected_count = 2 if expression.name == "offset_of" else 1
+                if len(expression.arguments) != expected_count or any(
+                    argument.name is not None
+                    or not isinstance(argument.value, TextLiteral)
+                    for argument in expression.arguments
+                ):
+                    self._error(
+                        f"'{expression.name}' attend {expected_count} nom(s) de type/champ "
+                        "sous forme de texte.",
+                        line,
+                    )
+                type_name = expression.arguments[0].value.value
+                if type_name not in self.types:
+                    self._error(f"Type inconnu '{type_name}' dans '{expression.name}'.", line)
+                if expression.name == "offset_of":
+                    field_name = expression.arguments[1].value.value
+                    if field_name not in self._properties_for(type_name):
+                        self._error(
+                            f"Champ inconnu '{field_name}' dans le type '{type_name}'.",
+                            line,
+                        )
+                return "u64"
             # Call resolution (including overloads and methods) is validated by
             # the runtime until the semantic model has full call binding.
             return None
