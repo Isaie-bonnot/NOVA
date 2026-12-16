@@ -202,16 +202,21 @@ Comparaison :
 - `==` compare les valeurs ;
 - `===` compare l'identité des objets.
 
-Le prototype prend en charge les propriétés typées, les objets imbriqués et
-l'accès/mutation des propriétés. Les méthodes sont déclarées au niveau principal
-avec la forme `fn Type.methode(...)` et sont appelées depuis une instance avec
+Le prototype prend en charge les propriétés typées, les objets imbriqués,
+l'accès/mutation des propriétés, les méthodes et l'héritage simple. Un type peut
+hériter d'un parent avec `type Enfant extends Parent { ... }`. Les propriétés
+du parent sont obligatoires à la création de l'enfant et restent accessibles
+avec `get`. Une propriété héritée ne peut pas être redéclarée pour éviter les
+conflits. Les méthodes héritées sont disponibles sur les instances enfants.
+
+Les méthodes sont déclarées au niveau principal avec la forme
+`fn Type.methode(...)` et sont appelées depuis une instance avec
 `objet.methode(...)`. L'instance est automatiquement disponible dans le corps
 de la méthode sous le nom `self` ; il ne faut donc pas la déclarer dans les
 paramètres. Les méthodes acceptent la surcharge par types de paramètres.
 
-`extends`, l'héritage multiple, les niveaux de visibilité et les constructeurs
-personnalisés restent à implémenter. La visibilité par défaut prévue reste
-`private`.
+L'héritage multiple, les niveaux de visibilité et les constructeurs personnalisés
+restent à implémenter. La visibilité par défaut prévue reste `private`.
 
 ## 7. Conditions et erreurs
 
