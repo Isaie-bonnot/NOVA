@@ -790,9 +790,6 @@ while continuer {
             self.run_source("resultat = <$10> / <$0>")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_object_method_receives_implicit_self(self):
         source = """type Utilisateur {
     nom: @
@@ -1026,3 +1023,7 @@ objet = Enfant {
 resultat = objet.lire()"""
         result = self.run_source(source)
         self.assertEqual(result["resultat"], "enfant")
+
+
+if __name__ == "__main__":
+    unittest.main()
