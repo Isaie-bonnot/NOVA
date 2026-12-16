@@ -89,12 +89,40 @@ class Runtime:
                 self.types[statement.name] = statement
 
         for declaration in self.types.values():
+            if declaration.base_type is not None and declaration.base_type not in self.types:
+                raise RuntimeErrorNOVA(
+                    f"Type parent inconnu '{declaration.base_type}' "
+                    f"pour '{declaration.name}'."
+                )
+            seen_types: set[str] = set()
+            current: TypeDeclaration | None = declaration
+            while current is not None:
+                if current.name in seen_types:
+                    raise RuntimeErrorNOVA(
+                        f"Cycle d'héritage détecté pour le type '{declaration.name}'."
+                    )
+                seen_types.add(current.name)
+                current = (
+                    self.types.get(current.base_type)
+                    if current.base_type is not None else None
+                )
+            inherited_names = {
+                item.name
+                for item in self._get_type_properties(
+                    declaration.base_type
+                )
+            } if declaration.base_type is not None else set()
             for property_declaration in declaration.properties:
                 value_type = property_declaration.value_type
                 if value_type not in ("$", "@") and value_type not in self.types:
                     raise RuntimeErrorNOVA(
                         f"Type inconnu '{value_type}' pour la propriété "
                         f"'{property_declaration.name}'."
+                    )
+                if property_declaration.name in inherited_names:
+                    raise RuntimeErrorNOVA(
+                        f"La propriété '{property_declaration.name}' de "
+                        f"'{declaration.name}' existe déjà dans le type parent."
                     )
 
         for statement in statements:
@@ -173,7 +201,10 @@ class Runtime:
                 if not isinstance(instance, ObjectValue):
                     raise RuntimeErrorNOVA(f"'{statement.name}' n'est pas un objet.")
                 declaration = self.types[instance.type_name]
-                allowed = {item.name: item.value_type for item in declaration.properties}
+                allowed = {
+                    item.name: item.value_type
+                    for item in self._get_type_properties(instance.type_name)
+                }
                 seen: set[str] = set()
                 for property_name, expression in statement.properties:
                     if property_name in seen:
@@ -434,7 +465,10 @@ class Runtime:
             declaration = self.types.get(expression.type_name)
             if declaration is None:
                 raise RuntimeErrorNOVA(f"Type inconnu : '{expression.type_name}'.")
-            expected = {item.name: item.value_type for item in declaration.properties}
+            expected = {
+                item.name: item.value_type
+                for item in self._get_type_properties(expression.type_name)
+            }
             properties: dict[str, Value] = {}
             for property_name, property_expression in expression.properties:
                 if property_name in properties:
@@ -566,7 +600,13 @@ class Runtime:
             )
             if isinstance(receiver, ObjectValue):
                 implicit_receiver = receiver
-                function_name = f"{receiver.type_name}.{method_name}"
+                method_owner = self._find_method_owner(
+                    receiver.type_name, method_name
+                )
+                if method_owner is not None:
+                    function_name = f"{method_owner}.{method_name}"
+                else:
+                    function_name = f"{receiver.type_name}.{method_name}"
 
         overloads = self.functions.get(function_name)
         if not overloads:
@@ -716,13 +756,51 @@ class Runtime:
         self._check_type(result, declaration.return_type, f"résultat de '{call.name}'")
         return result
 
+    def _get_type_properties(
+        self, type_name: str | None
+    ) -> list:
+        if type_name is None:
+            return []
+        declaration = self.types.get(type_name)
+        if declaration is None:
+            return []
+        inherited = self._get_type_properties(declaration.base_type)
+        return [*inherited, *declaration.properties]
+
+    def _is_subtype(self, actual: str, expected: str) -> bool:
+        current = self.types.get(actual)
+        while current is not None:
+            if current.name == expected:
+                return True
+            current = (
+                self.types.get(current.base_type)
+                if current.base_type is not None else None
+            )
+        return False
+
+    def _find_method_owner(
+        self, type_name: str, method_name: str
+    ) -> str | None:
+        current = self.types.get(type_name)
+        while current is not None:
+            if f"{current.name}.{method_name}" in self.functions:
+                return current.name
+            current = (
+                self.types.get(current.base_type)
+                if current.base_type is not None else None
+            )
+        return None
+
     def _matches_type(self, value: Value, expected: str) -> bool:
         if expected == "$":
             return isinstance(value, (int, float)) and not isinstance(value, bool)
         if expected == "@":
             return isinstance(value, str)
         if expected in self.types:
-            return isinstance(value, ObjectValue) and value.type_name == expected
+            return (
+                isinstance(value, ObjectValue)
+                and self._is_subtype(value.type_name, expected)
+            )
         return False
 
     def _check_type(self, value: Value, expected: str, context: str) -> None:
@@ -731,7 +809,10 @@ class Runtime:
         elif expected == "@":
             valid = isinstance(value, str)
         elif expected in self.types:
-            valid = isinstance(value, ObjectValue) and value.type_name == expected
+            valid = (
+                isinstance(value, ObjectValue)
+                and self._is_subtype(value.type_name, expected)
+            )
         else:
             valid = False
         if not valid:
