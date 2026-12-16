@@ -244,23 +244,37 @@ class SemanticAnalyzer:
         if isinstance(expression, CallExpression):
             for argument in expression.arguments:
                 self._infer(argument.value, scope, line)
-            if expression.name in ("ref", "ref_const"):
+            if expression.name in ("ref", "ref_const", "ref_as", "ref_const_as"):
+                is_typed = expression.name in ("ref_as", "ref_const_as")
+                expected_count = 2 if is_typed else 1
                 if (
-                    len(expression.arguments) != 1
-                    or expression.arguments[0].name is not None
+                    len(expression.arguments) != expected_count
+                    or any(argument.name is not None for argument in expression.arguments)
                     or not isinstance(expression.arguments[0].value, VariableReference)
                 ):
-                    self._error("'ref' attend le nom d'une variable.", line)
+                    self._error(f"'{expression.name}' attend une variable et éventuellement un type.", line)
                 name = expression.arguments[0].value.name
                 if self._strict_variable_names and name not in scope:
                     self._error(f"Variable inconnue : '{name}'.", line)
+                if is_typed:
+                    type_expression = expression.arguments[1].value
+                    if not isinstance(type_expression, TextLiteral) or type_expression.value not in _FIXED_WIDTH_INTEGER_TYPES:
+                        self._error("Le type pointé doit être un entier de largeur fixe.", line)
+                    prefix = "ConstPointer_" if expression.name == "ref_const_as" else "Pointer_"
+                    return prefix + type_expression.value
                 return "ConstPointer" if expression.name == "ref_const" else "Pointer"
             if expression.name == "deref":
                 if len(expression.arguments) != 1 or expression.arguments[0].name is not None:
                     self._error("'deref' attend une référence.", line)
                 pointer_type = self._infer(expression.arguments[0].value, scope, line)
-                if pointer_type not in ("Pointer", "ConstPointer"):
-                    self._error("'deref' attend une valeur de type Pointer ou ConstPointer.", line)
+                if pointer_type not in ("Pointer", "ConstPointer") and not (
+                    pointer_type is not None and (pointer_type.startswith("Pointer_") or pointer_type.startswith("ConstPointer_"))
+                ):
+                    self._error("'deref' attend un pointeur.", line)
+                if pointer_type and pointer_type.startswith("Pointer_"):
+                    return pointer_type[8:]
+                if pointer_type and pointer_type.startswith("ConstPointer_"):
+                    return pointer_type[13:]
                 return None
             if expression.name == "store":
                 if len(expression.arguments) != 2 or any(
@@ -269,8 +283,8 @@ class SemanticAnalyzer:
                     self._error("'store' attend une référence et une valeur.", line)
                 pointer_expression = expression.arguments[0].value
                 pointer_type = self._infer(pointer_expression, scope, line)
-                if pointer_type != "Pointer":
-                    self._error("'store' attend une valeur de type Pointer en premier argument.", line)
+                if pointer_type != "Pointer" and not (pointer_type and pointer_type.startswith("Pointer_")):
+                    self._error("'store' attend un pointeur modifiable en premier argument.", line)
                 actual = self._infer(expression.arguments[1].value, scope, line)
                 if (
                     isinstance(pointer_expression, CallExpression)
