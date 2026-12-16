@@ -209,25 +209,27 @@ class SemanticAnalyzer:
             right = self._infer(expression.right, scope, line)
             operator = expression.operator
             if operator in ("and", "or"):
-                for value in (left, right):
-                    if value is not None and value != "Boolean":
+                if left is not None and right is not None:
+                    if left != "Boolean" or right != "Boolean":
                         self._error(f"L'opérateur '{operator}' attend deux booléens.", line)
-                return "Boolean"
+                    return "Boolean"
+                return None
             if operator in ("==", "==="):
                 if operator == "===":
                     for value in (left, right):
                         if value is not None and value not in self.types:
                             self._error("L'opérateur '===' attend deux objets.", line)
                 return "Boolean"
+            if left is None or right is None:
+                return None
             if operator == "+" and left == right == "@":
                 return "@"
-            for value in (left, right):
-                if value is not None and value != "$":
-                    self._error(
-                        f"L'opérateur '{operator}' attend deux nombres"
-                        + (" ou deux textes pour '+'." if operator == "+" else "."),
-                        line,
-                    )
+            if left != "$" or right != "$":
+                self._error(
+                    f"L'opérateur '{operator}' attend deux nombres"
+                    + (" ou deux textes pour '+'." if operator == "+" else "."),
+                    line,
+                )
             return "$"
         if isinstance(expression, CallExpression):
             for argument in expression.arguments:
