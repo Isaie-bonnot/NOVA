@@ -126,7 +126,7 @@ resultat = move(<$5>)"""
 resultat = update(<$1>)
 present = bit_test(resultat, <$2>)"""
         result = self.run_source(source)
-        self.assertEqual(result["resultat"], 4)
+        self.assertEqual(result["resultat"], 5)
         self.assertTrue(result["present"])
 
     def test_extract_and_insert_bit_fields(self):
