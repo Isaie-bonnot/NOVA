@@ -1080,7 +1080,7 @@ class Runtime:
                 return None
             return self._integer_types_by_scope.get(id(scope), {}).get(expression.name)
         if isinstance(expression, CallExpression):
-            if expression.name in ("bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right"):
+            if expression.name in ("bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right", "bit_test", "bit_set", "bit_clear", "bit_toggle", "extract_bits", "insert_bits"):
                 return self._runtime_integer_type(expression.arguments[0].value) if expression.arguments else None
             if expression.name == "deref" and expression.arguments:
                 pointer = self._evaluate(expression.arguments[0].value)
