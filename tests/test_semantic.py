@@ -92,7 +92,7 @@ fn read_status(address: u64) returns u32 {
         self.analyze("""value = <$4>
 pointer = ref(value)
 store(pointer, <$8>)
-result = deref(pointer)""")
+observed = deref(pointer)""")
 
     def test_pointer_reference_rejects_unknown_variable(self):
         with self.assertRaisesRegex(SemanticError, "Variable inconnue : 'missing'"):
