@@ -193,12 +193,14 @@ class Runtime:
                 instance = scope[statement.name]
                 if not isinstance(instance, ObjectValue):
                     raise RuntimeErrorNOVA(f"'{statement.name}' n'est pas un objet.")
-                declaration = self.types[instance.type_name]
                 allowed = {
                     item.name: item.value_type
                     for item in self._get_type_properties(instance.type_name)
                 }
                 seen: set[str] = set()
+                updates: dict[str, Value] = {}
+                # Validate the complete update before mutating the object. If a
+                # later property is invalid, earlier properties stay unchanged.
                 for property_name, expression in statement.properties:
                     if property_name in seen:
                         raise RuntimeErrorNOVA(f"Propriété modifiée deux fois : '{property_name}'.")
@@ -212,7 +214,8 @@ class Runtime:
                         value, allowed[property_name],
                         f"propriété '{property_name}' de '{statement.name}'"
                     )
-                    instance.properties[property_name] = value
+                    updates[property_name] = value
+                instance.properties.update(updates)
                 continue
 
             if isinstance(statement, AddElementStatement):
