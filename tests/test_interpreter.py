@@ -55,6 +55,37 @@ d = Device {
         with self.assertRaisesRegex(RuntimeErrorNOVA, "Type incorrect"):
             self.run_source(source)
 
+    def test_typed_pointer_parameter_accepts_null(self):
+        source = """fn open_device(address: u8*) returns Boolean {
+    result true
+}
+opened = open_device(null)"""
+        self.assertTrue(self.run_source(source)["opened"])
+
+    def test_typed_pointer_return_accepts_null(self):
+        source = """fn get_registers() returns u32* {
+    result null
+}
+registers = get_registers()"""
+        self.assertIsNone(self.run_source(source)["registers"])
+
+    def test_pointer_typed_object_property_accepts_null(self):
+        source = """type Device {
+    registers: u32*
+}
+device = Device {
+    registers = null
+}"""
+        self.assertIsNone(self.run_source(source)["device"].properties["registers"])
+
+    def test_pointer_layout_is_rejected_without_target_pointer_size(self):
+        source = """type Device {
+    registers: u32*
+}
+size = size_of(<@Device>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "disposition mémoire n'est pas définie"):
+            self.run_source(source)
+
     def test_size_of_uses_natural_field_alignment(self):
         source = """type Header {
     tag: u8
