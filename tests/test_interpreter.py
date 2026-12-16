@@ -69,7 +69,7 @@ after = deref(pointer)"""
         source = """value = <$10>
 pointer = ref_as(value, <@u8>)
 store(pointer, <$300>)"""
-        with self.assertRaisesRegex(RuntimeErrorNOVA, "type pointé"):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "dépasse les limites"):
             self.run_source(source)
 
     def test_const_reference_can_read_constant(self):
