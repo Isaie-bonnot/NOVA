@@ -701,9 +701,63 @@ class Runtime:
                 f"Arguments invalides pour '{call.name}' : noms, nombre ou valeurs manquantes."
             )
         if len(matches) > 1:
-            raise RuntimeErrorNOVA(
-                f"Appel ambigu : plusieurs surcharges de '{call.name}' correspondent."
-            )
+            def argument_types_for(
+                declaration: FunctionDeclaration
+            ) -> list[str]:
+                expected_types: list[str] = []
+                positional_index = 0
+                for argument_name, _ in evaluated_arguments:
+                    if argument_name is None:
+                        parameter_index = positional_index
+                        positional_index += 1
+                    else:
+                        parameter_index = next(
+                            index for index, parameter in enumerate(declaration.parameters)
+                            if parameter.name == argument_name
+                        )
+                    expected_types.append(
+                        declaration.parameters[parameter_index].value_type
+                    )
+                return expected_types
+
+            def is_more_specific(
+                candidate: FunctionDeclaration,
+                other: FunctionDeclaration,
+            ) -> bool:
+                candidate_types = argument_types_for(candidate)
+                other_types = argument_types_for(other)
+                if len(candidate_types) != len(other_types):
+                    return False
+                strictly_more_specific = False
+                for candidate_type, other_type in zip(candidate_types, other_types):
+                    if candidate_type == other_type:
+                        continue
+                    if (
+                        candidate_type in self.types
+                        and other_type in self.types
+                        and self._is_subtype(candidate_type, other_type)
+                    ):
+                        strictly_more_specific = True
+                    else:
+                        return False
+                return strictly_more_specific
+
+            best = [
+                candidate
+                for candidate, _ in matches
+                if all(
+                    candidate is other
+                    or is_more_specific(candidate, other)
+                    for other, _ in matches
+                )
+            ]
+            if len(best) != 1:
+                raise RuntimeErrorNOVA(
+                    f"Appel ambigu : plusieurs surcharges de '{call.name}' correspondent."
+                )
+            matches = [
+                match for match in matches if match[0] is best[0]
+            ]
 
         declaration, bound_arguments = matches[0]
         local_scope: dict[str, Value] = {}
