@@ -119,6 +119,41 @@ resultat = swap(<$-2>)"""
         result = self.run_source(source)
         self.assertEqual(result["resultat"], -257)
 
+    def test_integer_to_little_and_big_endian_bytes(self):
+        source = """fn encode(value: u32) returns List {
+    result to_le_bytes(value)
+}
+little = encode(<$305419896>)
+big = to_be_bytes(<$305419896>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["little"], [120, 86, 52, 18])
+        self.assertEqual(result["big"], [18, 52, 86, 120])
+
+    def test_integer_from_little_and_big_endian_bytes(self):
+        source = """little = list { <$120>, <$86>, <$52>, <$18> }
+big = list { <$18>, <$52>, <$86>, <$120> }
+a = from_le_bytes(little, <@u32>)
+b = from_be_bytes(big, <@u32>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["a"], 305419896)
+        self.assertEqual(result["b"], 305419896)
+
+    def test_signed_integer_byte_conversion(self):
+        source = """fn encode(value: i16) returns List {
+    result to_be_bytes(value)
+}
+bytes = encode(<$-2>)
+decoded = from_be_bytes(bytes, <@i16>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["bytes"], [255, 254])
+        self.assertEqual(result["decoded"], -2)
+
+    def test_from_bytes_rejects_wrong_length_and_invalid_octets(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "exactement 4 octet"):
+            self.run_source("bytes = list { <$1> }\nvalue = from_le_bytes(bytes, <@u32>)")
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "entre 0 et 255"):
+            self.run_source("bytes = list { <$256> }\nvalue = from_le_bytes(bytes, <@u8>)")
+
     def test_byte_swap_rejects_generic_integer(self):
         with self.assertRaisesRegex(RuntimeErrorNOVA, "type entier fixe"):
             self.run_source("resultat = byte_swap(<$1>)")
