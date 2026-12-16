@@ -32,6 +32,7 @@ Travaux restants dans cette phase :
 - [x] Ajouter une première référence symbolique interprétée avec contrôle de portée ;
 - [x] Ajouter des références symboliques en lecture seule (`ConstPointer`) ;
 - [x] Ajouter des pointeurs symboliques typés pour les entiers de largeur fixe ;
+- [x] Référencer les champs entiers et les structures imbriquées via des pointeurs symboliques ;
 - [ ] Définir les pointeurs natifs, l’arithmétique, les durées de vie et les blocs unsafe ;
 - [ ] Étendre l'analyse sémantique aux expressions, portées et appels ;
 - séparer progressivement l'analyse sémantique du runtime ;

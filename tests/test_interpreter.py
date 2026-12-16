@@ -95,6 +95,42 @@ store(pointer, autre)"""
         with self.assertRaisesRegex(RuntimeErrorNOVA, "type pointé"):
             self.run_source(source)
 
+    def test_field_pointer_reads_and_writes_struct_field(self):
+        source = """type Registre {
+    code: u32
+}
+registre = Registre {
+    code = <$12>
+}
+pointer = ref_as(registre, <@Registre>)
+code_pointer = field_ref(pointer, <@code>)
+avant = deref(code_pointer)
+store(code_pointer, <$42>)
+apres = get(registre, <@code>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["avant"], 12)
+        self.assertEqual(result["apres"], 42)
+
+    def test_field_pointer_supports_nested_structures(self):
+        source = """type Interne {
+    code: u16
+}
+type Externe {
+    interne: Interne
+}
+objet = Externe {
+    interne = Interne {
+        code = <$7>
+    }
+}
+outer_pointer = ref_as(objet, <@Externe>)
+inner_pointer = field_ref(outer_pointer, <@interne>)
+code_pointer = field_ref(inner_pointer, <@code>)
+store(code_pointer, <$33>)
+resultat = get(get(objet, <@interne>), <@code>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["resultat"], 33)
+
     def test_typed_pointer_reads_and_writes_fixed_width_value(self):
         source = """value = <$10>
 pointer = ref_as(value, <@u8>)

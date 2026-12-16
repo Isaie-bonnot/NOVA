@@ -184,3 +184,8 @@ Le bootstrap ajoute `ref_as(variable, <@u32>)` et `ref_const_as(variable, <@u32>
 
 
 Les types de pointeurs typés sont vérifiés à la frontière des appels de fonctions : un `Pointer_u32` ne doit pas être accepté comme `Pointer_i32`, et un `ConstPointer_u32` ne peut pas être transmis à un paramètre modifiable. L'analyse vérifie également la compatibilité du type de la variable référencée et des valeurs proposées à `store`. Le runtime répète les contrôles de bornes pour rester défensif.
+
+
+## Références typées vers les champs
+
+Un pointeur typé vers une structure peut produire une référence vers un champ avec `field_ref(pointer, <@champ>)`. Le type du champ est conservé dans le pointeur obtenu ; les champs entiers de largeur fixe et les champs qui sont eux-mêmes des structures sont adressables. L'opération peut être répétée pour traverser des structures imbriquées. Un pointeur constant produit uniquement des références constantes. Ces références restent symboliques, attachées à la durée de vie de la portée de la variable racine, et ne représentent pas encore un décalage mémoire ou une adresse native.

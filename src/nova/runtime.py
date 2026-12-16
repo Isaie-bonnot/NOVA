@@ -51,6 +51,8 @@ class ReferenceValue:
     name: str
     readonly: bool = False
     pointee_type: str | None = None
+    field_owner: ObjectValue | None = None
+    field_name: str | None = None
 
 
 Value = str | int | float | bool | list["Value"] | ObjectValue | ReferenceValue | None
@@ -527,7 +529,7 @@ class Runtime:
                 return self._get_property(expression)
             if expression.name in ("size_of", "align_of", "offset_of", "field_size_of", "field_align_of"):
                 return self._memory_layout_builtin(expression)
-            if expression.name in ("ref", "ref_const", "ref_as", "ref_const_as", "deref", "store"):
+            if expression.name in ("ref", "ref_const", "ref_as", "ref_const_as", "field_ref", "deref", "store"):
                 return self._pointer_builtin(expression)
             return self._call_function(expression)
         if isinstance(expression, UnaryExpression):
@@ -599,13 +601,60 @@ class Runtime:
 
         raise RuntimeErrorNOVA("Expression inconnue dans le moteur NOVA.")
 
+    def _read_reference(self, reference: ReferenceValue) -> Value:
+        if reference.field_owner is not None and reference.field_name is not None:
+            if reference.field_name not in reference.field_owner.properties:
+                raise RuntimeErrorNOVA("Référence invalide : le champ ciblé n'existe plus.")
+            return reference.field_owner.properties[reference.field_name]
+        return reference.scope[reference.name]
+
     def _pointer_builtin(self, call: CallExpression) -> Value:
-        expected = 2 if call.name in ("store", "ref_as", "ref_const_as") else 1
+        expected = 2 if call.name in ("store", "ref_as", "ref_const_as", "field_ref") else 1
         if len(call.arguments) != expected or any(
             argument.name is not None for argument in call.arguments
         ):
             raise RuntimeErrorNOVA(
                 f"'{call.name}' attend {expected} argument(s) positionnel(s)."
+            )
+
+        if call.name == "field_ref":
+            parent = self._evaluate(call.arguments[0].value)
+            field_expression = call.arguments[1].value
+            if not isinstance(parent, ReferenceValue) or parent.pointee_type not in self.types:
+                raise RuntimeErrorNOVA("'field_ref' attend un pointeur typé vers une structure.")
+            if parent.name not in parent.scope:
+                raise RuntimeErrorNOVA("Référence invalide : la variable ciblée n'existe plus.")
+            if parent.scope is not self.variables and not any(
+                parent.scope is scope for scope in self._scopes
+            ):
+                raise RuntimeErrorNOVA("Référence invalide : la portée ciblée n'est plus active.")
+            if not isinstance(field_expression, TextLiteral):
+                raise RuntimeErrorNOVA("Le nom du champ doit être fourni sous forme de texte.")
+            owner = self._read_reference(parent)
+            if not isinstance(owner, ObjectValue):
+                raise RuntimeErrorNOVA("Le pointeur ne référence pas une structure.")
+            field_name = field_expression.value
+            declarations = self._get_type_properties(owner.type_name)
+            property_declaration = next(
+                (item for item in declarations if item.name == field_name),
+                None,
+            )
+            if property_declaration is None:
+                raise RuntimeErrorNOVA(
+                    f"Champ inconnu '{field_name}' dans la structure '{owner.type_name}'."
+                )
+            pointee_type = property_declaration.value_type
+            if pointee_type not in _FIXED_WIDTH_INTEGER_BITS and pointee_type not in self.types:
+                raise RuntimeErrorNOVA(
+                    f"Le champ '{field_name}' n'a pas de type adressable par un pointeur typé."
+                )
+            return ReferenceValue(
+                parent.scope,
+                parent.name,
+                readonly=parent.readonly,
+                pointee_type=pointee_type,
+                field_owner=owner,
+                field_name=field_name,
             )
 
         if call.name in ("ref", "ref_const", "ref_as", "ref_const_as"):
@@ -663,14 +712,14 @@ class Runtime:
             )
 
         if call.name == "deref":
-            return reference.scope[reference.name]
+            return self._read_reference(reference)
 
         if reference.readonly:
             raise RuntimeErrorNOVA("Impossible de modifier une valeur via une référence en lecture seule.")
         value = self._evaluate(call.arguments[1].value)
         if value is None:
             raise RuntimeErrorNOVA("Une référence ne peut pas recevoir Nothing.")
-        previous = reference.scope[reference.name]
+        previous = self._read_reference(reference)
         if reference.pointee_type is not None:
             if reference.pointee_type in _FIXED_WIDTH_INTEGER_BITS:
                 compatible = _fits_fixed_width_integer(value, reference.pointee_type)
@@ -691,7 +740,10 @@ class Runtime:
             raise RuntimeErrorNOVA(
                 f"Impossible de modifier la constante '{reference.name}' via une référence."
             )
-        reference.scope[reference.name] = value
+        if reference.field_owner is not None and reference.field_name is not None:
+            reference.field_owner.properties[reference.field_name] = value
+        else:
+            reference.scope[reference.name] = value
         return None
 
     def _get_property(self, call: CallExpression) -> Value:

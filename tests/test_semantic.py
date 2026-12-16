@@ -129,6 +129,43 @@ autre = Autre {
 }
 store(pointer, autre)""")
 
+    def test_field_pointer_infers_field_type(self):
+        self.analyze("""type Registre {
+    code: u32
+}
+registre = Registre {
+    code = <$12>
+}
+pointer = ref_as(registre, <@Registre>)
+code_pointer = field_ref(pointer, <@code>)
+fn lire(pointer: Pointer_u32) returns u32 {
+    result deref(pointer)
+}
+valeur = lire(code_pointer)""")
+
+    def test_field_pointer_rejects_unknown_field(self):
+        with self.assertRaisesRegex(SemanticError, "Champ inconnu 'absent'"):
+            self.analyze("""type Registre {
+    code: u32
+}
+registre = Registre {
+    code = <$12>
+}
+pointer = ref_as(registre, <@Registre>)
+missing = field_ref(pointer, <@absent>)""")
+
+    def test_const_field_pointer_is_read_only(self):
+        with self.assertRaisesRegex(SemanticError, "type Pointer en premier argument"):
+            self.analyze("""type Registre {
+    code: u32
+}
+const registre = Registre {
+    code = <$12>
+}
+pointer = ref_const_as(registre, <@Registre>)
+code_pointer = field_ref(pointer, <@code>)
+store(code_pointer, <$4>)""")
+
     def test_typed_pointer_preserves_pointee_type(self):
         self.analyze("""value = <$4>
 pointer = ref_as(value, <@u32>)
