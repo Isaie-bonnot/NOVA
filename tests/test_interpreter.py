@@ -921,7 +921,7 @@ type Second extends Premier {
 type Enfant extends Parent {
     nom: @
 }"""
-        with self.assertRaisesRegex(RuntimeErrorNOVA, "existe déjà dans le type parent"):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "existe déjà dans les types parents"):
             self.run_source(source)
 
     def test_unknown_parent_type_is_rejected(self):
