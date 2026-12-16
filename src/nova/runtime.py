@@ -641,7 +641,9 @@ class Runtime:
                     raise RuntimeErrorNOVA("La variable ne correspond pas au type pointé demandé.")
             is_constant = target.name in self._constant_names_for_scope(scope)
             if is_constant and not is_const_call:
-                raise RuntimeErrorNOVA("Impossible de créer une référence modifiable vers une constante.")
+                raise RuntimeErrorNOVA(
+                    f"Impossible de créer une référence modifiable vers la constante '{target.name}'."
+                )
             return ReferenceValue(scope, target.name, readonly=(is_const_call or is_constant), pointee_type=pointee_type)
 
         reference = self._evaluate(call.arguments[0].value)
