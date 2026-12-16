@@ -1035,5 +1035,28 @@ resultat = objet.lire()"""
         self.assertEqual(result["role"], "administrateur")
 
 
+    def test_object_mutation_is_atomic_when_a_property_type_fails(self):
+        source = """type Profil {
+    nom: @
+    age: $
+}
+profil = Profil {
+    nom = <@ancien>
+    age = <$14>
+}
+check {
+    profil {
+        nom = <@nouveau>
+        age = <@incorrect>
+    }
+} error {
+}
+nom = get(profil, <@nom>)
+age = get(profil, <@age>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["nom"], "ancien")
+        self.assertEqual(result["age"], 14)
+
+
 if __name__ == "__main__":
     unittest.main()
