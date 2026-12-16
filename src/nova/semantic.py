@@ -253,9 +253,15 @@ class SemanticAnalyzer:
         if isinstance(expression, CallExpression):
             for argument in expression.arguments:
                 self._infer(argument.value, scope, line)
-            if expression.name in ("bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right"):
-                unary = expression.name == "bit_not"
-                expected_count = 1 if unary else 2
+            if expression.name in ("bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right", "bit_test", "bit_set", "bit_clear", "bit_toggle", "extract_bits", "insert_bits"):
+                counts = {
+                    "bit_not": 1,
+                    "bit_and": 2, "bit_or": 2, "bit_xor": 2,
+                    "shift_left": 2, "shift_right": 2,
+                    "bit_test": 2, "bit_set": 2, "bit_clear": 2, "bit_toggle": 2,
+                    "extract_bits": 3, "insert_bits": 4,
+                }
+                expected_count = counts[expression.name]
                 if len(expression.arguments) != expected_count or any(
                     argument.name is not None for argument in expression.arguments
                 ):
@@ -269,7 +275,26 @@ class SemanticAnalyzer:
                         f"'{expression.name}' exige un premier argument entier de largeur fixe.",
                         line,
                     )
-                if unary:
+                if expression.name == "bit_not":
+                    return left_type
+                if expression.name in ("bit_test", "bit_set", "bit_clear", "bit_toggle"):
+                    index_type = self._infer(expression.arguments[1].value, scope, line)
+                    if index_type is not None and not self._is_numeric_type(index_type):
+                        self._error("L'index du bit doit être un entier.", line)
+                    return "Boolean" if expression.name == "bit_test" else left_type
+                if expression.name in ("extract_bits", "insert_bits"):
+                    offset_type = self._infer(expression.arguments[1].value, scope, line)
+                    width_type = self._infer(expression.arguments[2].value, scope, line)
+                    for label, value_type in (("décalage", offset_type), ("largeur", width_type)):
+                        if value_type is not None and not self._is_numeric_type(value_type):
+                            self._error(f"Le {label} du champ doit être un entier.", line)
+                    if expression.name == "insert_bits":
+                        field_type = self._infer(expression.arguments[3].value, scope, line)
+                        if field_type is not None and not self._assignable(field_type, left_type):
+                            self._error(
+                                f"La valeur insérée doit utiliser le type '{left_type}'.",
+                                line,
+                            )
                     return left_type
                 right_type = self._infer(expression.arguments[1].value, scope, line)
                 if expression.name in ("shift_left", "shift_right"):

@@ -534,7 +534,7 @@ class Runtime:
         if isinstance(expression, CallExpression):
             if expression.name == "get":
                 return self._get_property(expression)
-            if expression.name in ("bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right"):
+            if expression.name in ("bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right", "bit_test", "bit_set", "bit_clear", "bit_toggle", "extract_bits", "insert_bits"):
                 return self._bitwise_builtin(expression)
             if expression.name in ("size_of", "align_of", "offset_of", "field_size_of", "field_align_of"):
                 return self._memory_layout_builtin(expression)
@@ -1080,7 +1080,7 @@ class Runtime:
                 return None
             return self._integer_types_by_scope.get(id(scope), {}).get(expression.name)
         if isinstance(expression, CallExpression):
-            if expression.name in ("bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right"):
+            if expression.name in ("bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right", "bit_test", "bit_set", "bit_clear", "bit_toggle", "extract_bits", "insert_bits"):
                 return self._runtime_integer_type(expression.arguments[0].value) if expression.arguments else None
             if expression.name == "deref" and expression.arguments:
                 pointer = self._evaluate(expression.arguments[0].value)
@@ -1108,25 +1108,78 @@ class Runtime:
         return normalized
 
     def _bitwise_builtin(self, call: CallExpression) -> Value:
-        unary = call.name == "bit_not"
-        expected = 1 if unary else 2
+        counts = {
+            "bit_not": 1,
+            "bit_and": 2, "bit_or": 2, "bit_xor": 2,
+            "shift_left": 2, "shift_right": 2,
+            "bit_test": 2, "bit_set": 2, "bit_clear": 2, "bit_toggle": 2,
+            "extract_bits": 3, "insert_bits": 4,
+        }
+        expected = counts[call.name]
         if len(call.arguments) != expected or any(
             argument.name is not None for argument in call.arguments
         ):
             raise RuntimeErrorNOVA(
                 f"'{call.name}' attend {expected} argument(s) positionnel(s)."
             )
-        left = self._evaluate(call.arguments[0].value)
+        values = [self._evaluate(argument.value) for argument in call.arguments]
+        left = values[0]
         if not isinstance(left, int) or isinstance(left, bool):
             raise RuntimeErrorNOVA("Les opérations binaires exigent un entier de largeur fixe.")
         type_name = self._runtime_integer_type(call.arguments[0].value)
-        if type_name is None:
+        if type_name not in _FIXED_WIDTH_INTEGER_BITS:
             raise RuntimeErrorNOVA("Le premier argument doit conserver un type entier fixe (u8 à u64 ou i8 à i64).")
         bits = _FIXED_WIDTH_INTEGER_BITS[type_name]
-        mask = (1 << bits) - 1
-        if unary:
+        full_mask = (1 << bits) - 1
+
+        def checked_index(value: Value, label: str) -> int:
+            if not isinstance(value, int) or isinstance(value, bool):
+                raise RuntimeErrorNOVA(f"{label} doit être un entier.")
+            if value < 0 or value >= bits:
+                raise RuntimeErrorNOVA(
+                    f"{label} doit être compris entre 0 et {bits - 1} pour '{type_name}'."
+                )
+            return value
+
+        if call.name == "bit_not":
             return self._normalize_fixed_width_result(~left, type_name)
-        right = self._evaluate(call.arguments[1].value)
+
+        if call.name in ("bit_test", "bit_set", "bit_clear", "bit_toggle"):
+            index = checked_index(values[1], "L'index du bit")
+            bit_mask = 1 << index
+            if call.name == "bit_test":
+                return bool((left & full_mask) & bit_mask)
+            if call.name == "bit_set":
+                result = (left & full_mask) | bit_mask
+            elif call.name == "bit_clear":
+                result = (left & full_mask) & ~bit_mask
+            else:
+                result = (left & full_mask) ^ bit_mask
+            return self._normalize_fixed_width_result(result, type_name)
+
+        if call.name in ("extract_bits", "insert_bits"):
+            offset = checked_index(values[1], "Le décalage du champ")
+            width = values[2]
+            if not isinstance(width, int) or isinstance(width, bool) or width <= 0 or offset + width > bits:
+                raise RuntimeErrorNOVA(
+                    f"La largeur du champ doit être positive et rester dans les {bits} bits de '{type_name}'."
+                )
+            field_mask = (1 << width) - 1
+            if call.name == "extract_bits":
+                result = ((left & full_mask) >> offset) & field_mask
+                return self._normalize_fixed_width_result(result, type_name)
+            field_value = values[3]
+            if not isinstance(field_value, int) or isinstance(field_value, bool):
+                raise RuntimeErrorNOVA("La valeur du champ doit être un entier.")
+            if field_value < 0 or field_value > field_mask:
+                raise RuntimeErrorNOVA(
+                    f"La valeur du champ dépasse la capacité de {width} bit(s)."
+                )
+            shifted_mask = field_mask << offset
+            result = ((left & full_mask) & ~shifted_mask) | (field_value << offset)
+            return self._normalize_fixed_width_result(result, type_name)
+
+        right = values[1]
         if not isinstance(right, int) or isinstance(right, bool):
             raise RuntimeErrorNOVA("Le second argument doit être un entier.")
         if call.name in ("shift_left", "shift_right"):
@@ -1135,9 +1188,9 @@ class Runtime:
                     f"Le décalage doit être compris entre 0 et {bits - 1} pour '{type_name}'."
                 )
             if call.name == "shift_left":
-                result = (left << right) & mask
+                result = (left << right) & full_mask
             elif type_name.startswith("u"):
-                result = (left & mask) >> right
+                result = (left & full_mask) >> right
             else:
                 result = left >> right
             return self._normalize_fixed_width_result(result, type_name)
