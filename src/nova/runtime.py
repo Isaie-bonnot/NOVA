@@ -1086,6 +1086,9 @@ class Runtime:
                 return None
             return self._integer_types_by_scope.get(id(scope), {}).get(expression.name)
         if isinstance(expression, CallExpression):
+            if expression.name == "buffer_read_int" and len(expression.arguments) >= 3:
+                type_expression = expression.arguments[2].value
+                return type_expression.value if isinstance(type_expression, TextLiteral) and type_expression.value in _FIXED_WIDTH_INTEGER_BITS else None
             if expression.name in ("byte_swap", "bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right", "bit_test", "bit_set", "bit_clear", "bit_toggle", "extract_bits", "insert_bits"):
                 return self._runtime_integer_type(expression.arguments[0].value) if expression.arguments else None
             if expression.name == "deref" and expression.arguments:
