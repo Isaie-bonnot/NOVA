@@ -1153,29 +1153,6 @@ class Runtime:
             result = left ^ right
         return self._normalize_fixed_width_result(result, type_name)
 
-    def _value_has_fixed_width_type(self, expression: Expression, type_name: str) -> bool:
-        if isinstance(expression, CallExpression) and expression.name == "deref" and expression.arguments:
-            pointer_expression = expression.arguments[0].value
-            if isinstance(pointer_expression, VariableReference):
-                pointer = self._find_scope(pointer_expression.name)
-                if pointer is not None:
-                    value = pointer.get(pointer_expression.name)
-                    return isinstance(value, ReferenceValue) and value.pointee_type == type_name
-            if isinstance(pointer_expression, CallExpression) and pointer_expression.name == "field_ref":
-                return True
-        if isinstance(expression, VariableReference):
-            for scope in reversed(self._scopes):
-                value = scope.get(expression.name)
-                if isinstance(value, int) and not isinstance(value, bool):
-                    # Runtime values alone do not retain declared integer types.
-                    # The static analyzer enforces exact operand types.
-                    return True
-            value = self.variables.get(expression.name)
-            return isinstance(value, int) and not isinstance(value, bool)
-        if isinstance(expression, CallExpression):
-            return True
-        return False
-
     def _memory_layout_builtin(self, call: CallExpression) -> Value:
         expected_count = 1 if call.name in ("size_of", "align_of") else 2
         if len(call.arguments) != expected_count or any(arg.name is not None for arg in call.arguments):
