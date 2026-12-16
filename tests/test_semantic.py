@@ -129,6 +129,26 @@ autre = Autre {
 }
 store(pointer, autre)""")
 
+    def test_bit_field_helpers_are_statically_typed(self):
+        self.analyze("""fn update(value: u32) returns u32 {
+    result insert_bits(bit_set(value, <$1>), <$4>, <$3>, <$5>)
+}
+fn has_flag(value: u32) returns Boolean {
+    result bit_test(value, <$1>)
+}""")
+
+    def test_insert_bits_rejects_incompatible_field_type(self):
+        with self.assertRaisesRegex(SemanticError, "La valeur insérée doit utiliser le type 'u32'"):
+            self.analyze("""fn update(value: u32, field: u16) returns u32 {
+    result insert_bits(value, <$0>, <$4>, field)
+}""")
+
+    def test_bit_test_rejects_text_index(self):
+        with self.assertRaisesRegex(SemanticError, "L'index du bit doit être un entier"):
+            self.analyze("""fn test(value: u8) returns Boolean {
+    result bit_test(value, <@one>)
+}""")
+
     def test_fixed_width_bitwise_operations_are_statically_typed(self):
         self.analyze("""fn combine(flags: u32, mask: u32) returns u32 {
     result bit_or(bit_and(flags, mask), bit_not(mask))
