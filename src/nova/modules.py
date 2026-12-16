@@ -97,6 +97,10 @@ def load_program(entry: Path) -> list[Statement]:
             statements = _parse_file(module_path)
             imports = [item for item in statements if isinstance(item, ImportStatement)]
             exports = [item for item in statements if isinstance(item, ExportStatement)]
+            if not exports:
+                raise ModuleLoadError(
+                    f"Le module '{module_path.stem}' ne déclare aucune fonction exportée."
+                )
             unsupported = [
                 item for item in statements
                 if not isinstance(item, (ImportStatement, ExportStatement))
@@ -105,10 +109,6 @@ def load_program(entry: Path) -> list[Statement]:
                 raise ModuleLoadError(
                     f"Le module '{module_path.stem}' contient une instruction non exportée. "
                     "Les modules acceptent uniquement des imports et des déclarations 'export fn'."
-                )
-            if not exports:
-                raise ModuleLoadError(
-                    f"Le module '{module_path.stem}' ne déclare aucune fonction exportée."
                 )
 
             exported_functions = [item.declaration for item in exports]
