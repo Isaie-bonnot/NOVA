@@ -127,7 +127,9 @@ Les valeurs personnalisées n'ont pas de préfixe et doivent être déclarées d
 etat = <actif>
 ```
 
-Les détails d'échappement des caractères spéciaux dans les chaînes restent à définir.
+L'opérateur `+` concatène deux textes ou additionne deux nombres ; les types
+doivent correspondre. Les détails d'échappement des caractères spéciaux dans
+les chaînes restent à définir.
 
 ## 4. Variables et constantes
 
@@ -339,7 +341,7 @@ La syntaxe définitive des types de listes et les règles d'indexation restent �
 - grammaire complète et priorités des opérateurs ;
 - syntaxe exacte des formats et de leur configuration ;
 - déclaration et syntaxe des types de listes ;
-- résolution des conflits d'héritage multiple ;
+- niveaux de visibilité et règles de redéfinition des propriétés et méthodes héritées ;
 - règles précises de conversion et d'inférence des types ;
 - modèle exact des exceptions et erreurs ;
 - bibliothèques standard et API ;
