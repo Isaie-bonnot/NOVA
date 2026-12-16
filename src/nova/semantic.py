@@ -253,6 +253,35 @@ class SemanticAnalyzer:
         if isinstance(expression, CallExpression):
             for argument in expression.arguments:
                 self._infer(argument.value, scope, line)
+            if expression.name in ("bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right"):
+                unary = expression.name == "bit_not"
+                expected_count = 1 if unary else 2
+                if len(expression.arguments) != expected_count or any(
+                    argument.name is not None for argument in expression.arguments
+                ):
+                    self._error(
+                        f"'{expression.name}' attend {expected_count} argument(s) positionnel(s).",
+                        line,
+                    )
+                left_type = self._infer(expression.arguments[0].value, scope, line)
+                if left_type not in _FIXED_WIDTH_INTEGER_TYPES:
+                    self._error(
+                        f"'{expression.name}' exige un premier argument entier de largeur fixe.",
+                        line,
+                    )
+                if unary:
+                    return left_type
+                right_type = self._infer(expression.arguments[1].value, scope, line)
+                if expression.name in ("shift_left", "shift_right"):
+                    if right_type is not None and not self._is_numeric_type(right_type):
+                        self._error("Le nombre de bits de décalage doit être un entier.", line)
+                    return left_type
+                if right_type is not None and not self._assignable(right_type, left_type):
+                    self._error(
+                        f"Les deux arguments de '{expression.name}' doivent utiliser le type '{left_type}'.",
+                        line,
+                    )
+                return left_type
             if expression.name in ("ref", "ref_const", "ref_as", "ref_const_as"):
                 is_typed = expression.name in ("ref_as", "ref_const_as")
                 expected_count = 2 if is_typed else 1
