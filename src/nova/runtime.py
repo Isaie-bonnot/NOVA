@@ -517,6 +517,8 @@ class Runtime:
         if isinstance(expression, CallExpression):
             if expression.name == "get":
                 return self._get_property(expression)
+            if expression.name in ("size_of", "align_of", "offset_of"):
+                return self._memory_layout_builtin(expression)
             return self._call_function(expression)
         if isinstance(expression, UnaryExpression):
             value = self._evaluate(expression.operand)
@@ -841,6 +843,62 @@ class Runtime:
                 self._get_type_lineage(parent_name, (*active, type_name))
             )
         return lineage
+
+    @staticmethod
+    def _align_up(value: int, alignment: int) -> int:
+        return (value + alignment - 1) // alignment * alignment
+
+    def _compute_type_layout(self, type_name: str, active=None):
+        if type_name not in self.types:
+            raise RuntimeErrorNOVA(f"Type inconnu pour le calcul mémoire : '{type_name}'.")
+        active = set() if active is None else active
+        if type_name in active:
+            raise RuntimeErrorNOVA(f"Disposition mémoire récursive non prise en charge pour '{type_name}'.")
+        active.add(type_name)
+        offsets = {}
+        cursor = 0
+        aggregate_alignment = 1
+        try:
+            properties = self._get_type_properties(type_name)
+            if not properties:
+                raise RuntimeErrorNOVA(f"Le type '{type_name}' ne possède aucun champ calculable en mémoire.")
+            for prop in properties:
+                field_type = prop.value_type
+                if field_type in _FIXED_WIDTH_INTEGER_BITS:
+                    field_size = _FIXED_WIDTH_INTEGER_BITS[field_type] // 8
+                    field_alignment = field_size
+                elif field_type in self.types:
+                    field_size, field_alignment, _ = self._compute_type_layout(field_type, active)
+                else:
+                    raise RuntimeErrorNOVA(
+                        f"Le champ '{prop.name}' de '{type_name}' utilise le type "
+                        f"'{field_type}', dont la disposition mémoire n'est pas définie."
+                    )
+                cursor = self._align_up(cursor, field_alignment)
+                offsets[prop.name] = cursor
+                cursor += field_size
+                aggregate_alignment = max(aggregate_alignment, field_alignment)
+            return self._align_up(cursor, aggregate_alignment), aggregate_alignment, offsets
+        finally:
+            active.remove(type_name)
+
+    def _memory_layout_builtin(self, call: CallExpression) -> Value:
+        expected_count = 2 if call.name == "offset_of" else 1
+        if len(call.arguments) != expected_count or any(arg.name is not None for arg in call.arguments):
+            raise RuntimeErrorNOVA(f"'{call.name}' attend {expected_count} argument(s) positionnel(s).")
+        values = [self._evaluate(arg.value) for arg in call.arguments]
+        if not isinstance(values[0], str):
+            raise RuntimeErrorNOVA(f"Le premier argument de '{call.name}' doit être le nom du type en texte.")
+        size, alignment, offsets = self._compute_type_layout(values[0])
+        if call.name == "size_of":
+            return size
+        if call.name == "align_of":
+            return alignment
+        if not isinstance(values[1], str):
+            raise RuntimeErrorNOVA("Le deuxième argument de 'offset_of' doit être le nom du champ en texte.")
+        if values[1] not in offsets:
+            raise RuntimeErrorNOVA(f"Champ inconnu '{values[1]}' dans le type '{values[0]}'.")
+        return offsets[values[1]]
 
     def _get_type_properties(
         self, type_name: str, include_self: bool = True
