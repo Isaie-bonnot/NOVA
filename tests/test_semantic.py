@@ -134,6 +134,12 @@ store(pointer, autre)""")
     result bit_or(bit_and(flags, mask), bit_not(mask))
 }""")
 
+    def test_shift_rejects_non_numeric_count(self):
+        with self.assertRaisesRegex(SemanticError, "nombre de bits de décalage"):
+            self.analyze("""fn move(value: u8) returns u8 {
+    result shift_left(value, <@many>)
+}""")
+
     def test_bitwise_operations_reject_generic_numbers(self):
         with self.assertRaisesRegex(SemanticError, "entier de largeur fixe"):
             self.analyze("resultat = bit_not(<$3>)")
