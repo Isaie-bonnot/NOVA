@@ -523,7 +523,7 @@ class Runtime:
         if isinstance(expression, CallExpression):
             if expression.name == "get":
                 return self._get_property(expression)
-            if expression.name in ("size_of", "align_of", "offset_of"):
+            if expression.name in ("size_of", "align_of", "offset_of", "field_size_of", "field_align_of"):
                 return self._memory_layout_builtin(expression)
             if expression.name in ("ref", "deref", "store"):
                 return self._pointer_builtin(expression)
@@ -950,8 +950,29 @@ class Runtime:
         finally:
             active.remove(type_name)
 
+    def _compute_field_layout(self, type_name: str, field_name: str) -> tuple[int, int]:
+        self._compute_type_layout(type_name)
+        properties = {
+            prop.name: prop for prop in self._get_type_properties(type_name)
+        }
+        if field_name not in properties:
+            raise RuntimeErrorNOVA(
+                f"Champ inconnu '{field_name}' dans le type '{type_name}'."
+            )
+        field_type = properties[field_name].value_type
+        if field_type in _FIXED_WIDTH_INTEGER_BITS:
+            size = _FIXED_WIDTH_INTEGER_BITS[field_type] // 8
+            return size, size
+        if field_type in self.types:
+            size, alignment, _ = self._compute_type_layout(field_type)
+            return size, alignment
+        raise RuntimeErrorNOVA(
+            f"Le champ '{field_name}' de '{type_name}' utilise le type "
+            f"'{field_type}', dont la disposition mémoire n'est pas définie."
+        )
+
     def _memory_layout_builtin(self, call: CallExpression) -> Value:
-        expected_count = 2 if call.name == "offset_of" else 1
+        expected_count = 1 if call.name in ("size_of", "align_of") else 2
         if len(call.arguments) != expected_count or any(arg.name is not None for arg in call.arguments):
             raise RuntimeErrorNOVA(f"'{call.name}' attend {expected_count} argument(s) positionnel(s).")
         values = [self._evaluate(arg.value) for arg in call.arguments]
@@ -963,10 +984,13 @@ class Runtime:
         if call.name == "align_of":
             return alignment
         if not isinstance(values[1], str):
-            raise RuntimeErrorNOVA("Le deuxième argument de 'offset_of' doit être le nom du champ en texte.")
-        if values[1] not in offsets:
-            raise RuntimeErrorNOVA(f"Champ inconnu '{values[1]}' dans le type '{values[0]}'.")
-        return offsets[values[1]]
+            raise RuntimeErrorNOVA(f"Le deuxième argument de '{call.name}' doit être le nom du champ en texte.")
+        if call.name == "offset_of":
+            if values[1] not in offsets:
+                raise RuntimeErrorNOVA(f"Champ inconnu '{values[1]}' dans le type '{values[0]}'.")
+            return offsets[values[1]]
+        field_size, field_alignment = self._compute_field_layout(values[0], values[1])
+        return field_size if call.name == "field_size_of" else field_alignment
 
     def _get_type_properties(
         self, type_name: str, include_self: bool = True

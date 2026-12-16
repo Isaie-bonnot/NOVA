@@ -149,6 +149,31 @@ offset = offset_of(<@Packet>, <@checksum>)"""
         self.assertEqual(result["taille"], 12)
         self.assertEqual(result["offset"], 8)
 
+    def test_memory_layout_reports_field_size_and_alignment(self):
+        source = """type Pair {
+    first: u16
+    second: u32
+}
+field_size = field_size_of(<@Pair>, <@second>)
+field_alignment = field_align_of(<@Pair>, <@second>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["field_size"], 4)
+        self.assertEqual(result["field_alignment"], 4)
+
+    def test_memory_layout_reports_nested_field_size_and_alignment(self):
+        source = """type Inner {
+    value: u64
+}
+type Outer {
+    header: u8
+    data: Inner
+}
+field_size = field_size_of(<@Outer>, <@data>)
+field_alignment = field_align_of(<@Outer>, <@data>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["field_size"], 8)
+        self.assertEqual(result["field_alignment"], 8)
+
     def test_memory_layout_rejects_unspecified_dynamic_field_types(self):
         source = """type InvalidHeader {
     name: @

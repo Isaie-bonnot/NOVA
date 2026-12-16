@@ -28,6 +28,7 @@ Travaux restants dans cette phase :
 - [x] Introduire une première passe sémantique séparée pour les déclarations ;
 - [x] Ajouter les types entiers fixes `u8` à `u64` et `i8` à `i64` avec contrôle de plage ;
 - [x] Calculer la taille, l’alignement et les offsets des structures à champs de largeur définie ;
+- [x] Exposer la taille et l’alignement individuels des champs ;
 - [x] Ajouter une première référence symbolique interprétée avec contrôle de portée ;
 - [ ] Définir les pointeurs natifs typés, l’arithmétique, les durées de vie et les blocs unsafe ;
 - [ ] Étendre l'analyse sémantique aux expressions, portées et appels ;

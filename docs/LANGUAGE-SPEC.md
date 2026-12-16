@@ -160,6 +160,15 @@ fn incrementer() returns Nothing {
 incrementer()
 ```
 
+## Introspection mémoire des champs
+
+En plus de `size_of(type)`, `align_of(type)` et `offset_of(type, champ)`, le bootstrap propose :
+
+- `field_size_of(type, champ)` : taille du champ ;
+- `field_align_of(type, champ)` : alignement du champ.
+
+Ces fonctions acceptent le nom du type et du champ sous forme de texte. Elles prennent en charge les champs entiers fixes et les structures imbriquées calculables. Le modèle reste logique et indépendant d'une ABI native précise.
+
 ## Références et pointeurs — état du bootstrap
 
 Le bootstrap possède une abstraction interprétée de référence :

@@ -161,3 +161,15 @@ after = value
 - les fonctions peuvent recevoir un paramètre de type `Pointer`.
 
 **Limite essentielle :** il s'agit d'une référence symbolique gérée par l'interpréteur Python. Elle ne contient pas d'adresse numérique, ne permet pas de lire/écrire la RAM physique et ne peut pas encore être utilisée pour un pilote ou un noyau. Les pointeurs natifs typés, l'arithmétique de pointeurs, les règles de durée de vie complètes et les blocs `unsafe` restent à concevoir.
+
+
+## Introspection de la disposition des champs
+
+Le bootstrap expose aussi deux requêtes par champ :
+
+```nova
+field_size = field_size_of(<@Packet>, <@checksum>)
+field_alignment = field_align_of(<@Packet>, <@checksum>)
+```
+
+Elles renvoient respectivement la taille et l'alignement du champ, y compris lorsqu'il s'agit d'une structure imbriquée. Comme `size_of`, `align_of` et `offset_of`, ces valeurs suivent actuellement le modèle logique d'alignement naturel du bootstrap. Elles ne constituent pas encore une garantie ABI pour une architecture ou un compilateur natif donné.
