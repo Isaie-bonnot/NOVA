@@ -527,6 +527,8 @@ class Runtime:
         if isinstance(expression, CallExpression):
             if expression.name == "get":
                 return self._get_property(expression)
+            if expression.name in ("bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right"):
+                return self._bitwise_builtin(expression)
             if expression.name in ("size_of", "align_of", "offset_of", "field_size_of", "field_align_of"):
                 return self._memory_layout_builtin(expression)
             if expression.name in ("ref", "ref_const", "ref_as", "ref_const_as", "field_ref", "deref", "store"):
@@ -1059,6 +1061,114 @@ class Runtime:
             f"Le champ '{field_name}' de '{type_name}' utilise le type "
             f"'{field_type}', dont la disposition mémoire n'est pas définie."
         )
+
+    def _infer_runtime_integer_type(self, expression: Expression, value: int) -> str | None:
+        if isinstance(expression, CallExpression) and expression.name == "deref" and expression.arguments:
+            pointer_expression = expression.arguments[0].value
+            if isinstance(pointer_expression, VariableReference):
+                scope = self._find_scope(pointer_expression.name)
+                pointer = scope.get(pointer_expression.name) if scope is not None else None
+                if isinstance(pointer, ReferenceValue):
+                    return pointer.pointee_type
+            if isinstance(pointer_expression, CallExpression) and pointer_expression.name == "field_ref":
+                try:
+                    pointer = self._evaluate(pointer_expression)
+                except RuntimeErrorNOVA:
+                    return None
+                if isinstance(pointer, ReferenceValue):
+                    return pointer.pointee_type
+        if isinstance(expression, VariableReference):
+            value_type = getattr(self, "_runtime_integer_types", {}).get(expression.name)
+            if value_type and _fits_fixed_width_integer(value, value_type):
+                return value_type
+        if isinstance(expression, CallExpression):
+            for overloads in self.functions.values():
+                for function in overloads:
+                    if function.declaration.name == expression.name and function.declaration.return_type in _FIXED_WIDTH_INTEGER_BITS:
+                        return function.declaration.return_type
+        # The runtime stores integer values as Python ints. If no declaration metadata
+        # is available, choose the narrowest unsigned/signed representation that fits.
+        for candidate in ("u8", "u16", "u32", "u64", "i8", "i16", "i32", "i64"):
+            if _fits_fixed_width_integer(value, candidate):
+                return candidate
+        return None
+
+    def _normalize_fixed_width_result(self, value: int, type_name: str) -> int:
+        bits = _FIXED_WIDTH_INTEGER_BITS[type_name]
+        mask = (1 << bits) - 1
+        normalized = value & mask
+        if type_name.startswith("i") and normalized & (1 << (bits - 1)):
+            normalized -= 1 << bits
+        return normalized
+
+    def _bitwise_builtin(self, call: CallExpression) -> Value:
+        unary = call.name == "bit_not"
+        expected = 1 if unary else 2
+        if len(call.arguments) != expected or any(
+            argument.name is not None for argument in call.arguments
+        ):
+            raise RuntimeErrorNOVA(
+                f"'{call.name}' attend {expected} argument(s) positionnel(s)."
+            )
+        left = self._evaluate(call.arguments[0].value)
+        if not isinstance(left, int) or isinstance(left, bool):
+            raise RuntimeErrorNOVA("Les opérations binaires exigent un entier de largeur fixe.")
+        type_name = self._infer_runtime_integer_type(call.arguments[0].value, left)
+        if type_name is None:
+            raise RuntimeErrorNOVA("Le premier argument doit conserver un type entier fixe (u8 à u64 ou i8 à i64).")
+        bits = _FIXED_WIDTH_INTEGER_BITS[type_name]
+        mask = (1 << bits) - 1
+        if unary:
+            return self._normalize_fixed_width_result(~left, type_name)
+        right = self._evaluate(call.arguments[1].value)
+        if not isinstance(right, int) or isinstance(right, bool):
+            raise RuntimeErrorNOVA("Le second argument doit être un entier.")
+        if call.name in ("shift_left", "shift_right"):
+            if right < 0 or right >= bits:
+                raise RuntimeErrorNOVA(
+                    f"Le décalage doit être compris entre 0 et {bits - 1} pour '{type_name}'."
+                )
+            if call.name == "shift_left":
+                result = (left << right) & mask
+            elif type_name.startswith("u"):
+                result = (left & mask) >> right
+            else:
+                result = left >> right
+            return self._normalize_fixed_width_result(result, type_name)
+        if not _fits_fixed_width_integer(right, type_name):
+            raise RuntimeErrorNOVA(
+                f"Le second argument doit respecter les limites du type '{type_name}'."
+            )
+        if call.name == "bit_and":
+            result = left & right
+        elif call.name == "bit_or":
+            result = left | right
+        else:
+            result = left ^ right
+        return self._normalize_fixed_width_result(result, type_name)
+
+    def _value_has_fixed_width_type(self, expression: Expression, type_name: str) -> bool:
+        if isinstance(expression, CallExpression) and expression.name == "deref" and expression.arguments:
+            pointer_expression = expression.arguments[0].value
+            if isinstance(pointer_expression, VariableReference):
+                pointer = self._find_scope(pointer_expression.name)
+                if pointer is not None:
+                    value = pointer.get(pointer_expression.name)
+                    return isinstance(value, ReferenceValue) and value.pointee_type == type_name
+            if isinstance(pointer_expression, CallExpression) and pointer_expression.name == "field_ref":
+                return True
+        if isinstance(expression, VariableReference):
+            for scope in reversed(self._scopes):
+                value = scope.get(expression.name)
+                if isinstance(value, int) and not isinstance(value, bool):
+                    # Runtime values alone do not retain declared integer types.
+                    # The static analyzer enforces exact operand types.
+                    return True
+            value = self.variables.get(expression.name)
+            return isinstance(value, int) and not isinstance(value, bool)
+        if isinstance(expression, CallExpression):
+            return True
+        return False
 
     def _memory_layout_builtin(self, call: CallExpression) -> Value:
         expected_count = 1 if call.name in ("size_of", "align_of") else 2
