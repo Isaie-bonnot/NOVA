@@ -15,7 +15,7 @@ class SemanticError(ValueError):
 
 
 _FIXED_WIDTH_INTEGER_TYPES = {f"{sign}{bits}" for sign in ("u", "i") for bits in (8, 16, 32, 64)}
-_BUILTIN_TYPES = {"$", "@", "Nothing", "Boolean", "Pointer", "ConstPointer"} | _FIXED_WIDTH_INTEGER_TYPES | {f"{prefix}_{integer}" for prefix in ("Pointer", "ConstPointer") for integer in _FIXED_WIDTH_INTEGER_TYPES}
+_BUILTIN_TYPES = {"$", "@", "Nothing", "Boolean", "Pointer", "ConstPointer", "MemoryRegion"} | _FIXED_WIDTH_INTEGER_TYPES | {f"{prefix}_{integer}" for prefix in ("Pointer", "ConstPointer") for integer in _FIXED_WIDTH_INTEGER_TYPES}
 
 
 class SemanticAnalyzer:
@@ -253,6 +253,38 @@ class SemanticAnalyzer:
         if isinstance(expression, CallExpression):
             for argument in expression.arguments:
                 self._infer(argument.value, scope, line)
+            if expression.name in ("region_new", "region_size", "region_read", "region_write", "region_free"):
+                counts = {"region_new": 2, "region_size": 1, "region_read": 3, "region_write": 3, "region_free": 1}
+                expected_count = counts[expression.name]
+                if len(expression.arguments) != expected_count or any(arg.name is not None for arg in expression.arguments):
+                    self._error(f"'{expression.name}' attend {expected_count} argument(s) positionnel(s).", line)
+                if expression.name == "region_new":
+                    size_type = self._infer(expression.arguments[0].value, scope, line)
+                    if size_type is not None and not self._is_numeric_type(size_type):
+                        self._error("La taille d'une région mémoire doit être numérique.", line)
+                    permission = expression.arguments[1].value
+                    if not isinstance(permission, TextLiteral) or permission.value not in ("read", "write", "read_write"):
+                        self._error("Permissions invalides pour la région mémoire.", line)
+                    return "MemoryRegion"
+                region_type = self._infer(expression.arguments[0].value, scope, line)
+                if region_type is not None and region_type != "MemoryRegion":
+                    self._error(f"Le premier argument de '{expression.name}' doit être une région mémoire.", line)
+                if expression.name == "region_free":
+                    return "Nothing"
+                if expression.name == "region_size":
+                    return "$"
+                offset_type = self._infer(expression.arguments[1].value, scope, line)
+                if offset_type is not None and not self._is_numeric_type(offset_type):
+                    self._error("L'offset de région doit être numérique.", line)
+                if expression.name == "region_read":
+                    length_type = self._infer(expression.arguments[2].value, scope, line)
+                    if length_type is not None and not self._is_numeric_type(length_type):
+                        self._error("La longueur de lecture doit être numérique.", line)
+                    return "List"
+                data_type = self._infer(expression.arguments[2].value, scope, line)
+                if data_type is not None and data_type != "List":
+                    self._error("Les données à écrire doivent être une liste d'octets.", line)
+                return "$"
             if expression.name in ("buffer_read_int", "buffer_write_int"):
                 if len(expression.arguments) != 4 or any(argument.name is not None for argument in expression.arguments):
                     self._error(f"'{expression.name}' attend 4 arguments positionnels.", line)
