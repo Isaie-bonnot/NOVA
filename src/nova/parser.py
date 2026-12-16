@@ -52,6 +52,7 @@ class TypeDeclaration:
     name: str
     properties: list[PropertyDeclaration]
     line: int
+    base_type: str | None = None
 
 
 @dataclass(frozen=True)
@@ -430,6 +431,11 @@ class Parser:
     def _parse_type_declaration(self) -> TypeDeclaration:
         keyword = self._expect(TokenKind.TYPE, "Mot-clé 'type' attendu.")
         name = self._expect(TokenKind.IDENTIFIER, "Nom de type attendu.")
+        base_type = None
+        if self._match(TokenKind.EXTENDS):
+            base_type = self._expect(
+                TokenKind.IDENTIFIER, "Nom du type parent attendu après 'extends'."
+            ).value
         self._expect(TokenKind.LEFT_BRACE, "Accolade ouvrante attendue après le nom du type.")
         self._skip_newlines()
         properties: list[PropertyDeclaration] = []
@@ -450,7 +456,7 @@ class Parser:
                 )
 
         self._expect(TokenKind.RIGHT_BRACE, "Accolade fermante attendue après les propriétés.")
-        return TypeDeclaration(name.value, properties, keyword.line)
+        return TypeDeclaration(name.value, properties, keyword.line, base_type)
 
     def _parse_object_mutation(self) -> ObjectMutationStatement:
         name = self._expect(TokenKind.IDENTIFIER, "Nom d'objet attendu.")
