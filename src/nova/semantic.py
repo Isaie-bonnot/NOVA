@@ -1,52 +1,61 @@
-"""Declaration-level semantic validation for NOVA programs.
-
-This first semantic pass deliberately validates declarations before execution.
-Expression-level type inference will be added in a later iteration.
-"""
-from .parser import ExportStatement, FunctionDeclaration, Statement, TypeDeclaration
-
+"""Declaration and expression-level semantic validation for NOVA."""
+from .parser import (
+    AddElementStatement, Assignment, BinaryExpression, BooleanLiteral,
+    BreakStatement, CallExpression, CheckStatement, ConstantDeclaration,
+    DeleteStatement, ExportStatement, Expression, ExpressionStatement,
+    ForEachStatement, FunctionDeclaration, GlobalDeclaration, IfStatement,
+    IndexExpression, ListLiteral, NumberLiteral, ObjectLiteral,
+    ObjectMutationStatement, RepeatStatement, ResultStatement, SkipStatement,
+    Statement, TextLiteral, TypeDeclaration, UnaryExpression,
+    VariableReference, WhileStatement,
+)
 
 class SemanticError(ValueError):
-    """Raised when declarations are semantically inconsistent."""
+    """Raised when a NOVA program is semantically inconsistent."""
 
 
-_BUILTIN_TYPES = {"$", "@", "Nothing"}
+_BUILTIN_TYPES = {"$", "@", "Nothing", "Boolean"}
 
 
 class SemanticAnalyzer:
     def analyze(self, statements: list[Statement]) -> None:
-        types: dict[str, TypeDeclaration] = {}
-        functions: list[FunctionDeclaration] = []
-
+        self.types: dict[str, TypeDeclaration] = {}
+        self.functions: dict[str, list[FunctionDeclaration]] = {}
         for statement in statements:
             if isinstance(statement, TypeDeclaration):
-                if statement.name in types:
-                    self._error(
-                        f"Type déjà déclaré : '{statement.name}'.", statement.line
-                    )
-                types[statement.name] = statement
+                if statement.name in self.types:
+                    self._error(f"Type déjà déclaré : '{statement.name}'.", statement.line)
+                self.types[statement.name] = statement
             elif isinstance(statement, FunctionDeclaration):
-                functions.append(statement)
+                self.functions.setdefault(statement.name, []).append(statement)
             elif isinstance(statement, ExportStatement):
-                functions.append(statement.declaration)
+                self.functions.setdefault(statement.declaration.name, []).append(statement.declaration)
 
-        self._validate_types(types)
-        self._validate_functions(types, functions)
+        self._validate_types()
+        self._validate_function_signatures()
+        self._analyze_statements(statements, {}, expected_return=None)
 
     @staticmethod
     def _error(message: str, line: int) -> None:
         raise SemanticError(f"{message} (ligne {line}).")
 
-    def _validate_types(self, types: dict[str, TypeDeclaration]) -> None:
-        for declaration in types.values():
+    def _validate_types(self) -> None:
+        for declaration in self.types.values():
             for parent in declaration.base_types:
-                if parent not in types:
+                if parent not in self.types:
                     self._error(
                         f"Type parent inconnu '{parent}' pour '{declaration.name}'.",
                         declaration.line,
                     )
+            names: set[str] = set()
             for prop in declaration.properties:
-                if prop.value_type not in _BUILTIN_TYPES and prop.value_type not in types:
+                if prop.name in names:
+                    self._error(
+                        f"Propriété déclarée deux fois : '{prop.name}' dans '{declaration.name}'.",
+                        declaration.line,
+                    )
+                names.add(prop.name)
+                if prop.value_type not in _BUILTIN_TYPES and prop.value_type not in self.types:
                     self._error(
                         f"Type inconnu '{prop.value_type}' pour la propriété "
                         f"'{prop.name}' de '{declaration.name}'.",
@@ -54,48 +63,257 @@ class SemanticAnalyzer:
                     )
 
         state: dict[str, int] = {}
-
         def visit(name: str, chain: list[str]) -> None:
             marker = state.get(name, 0)
             if marker == 1:
-                cycle = " -> ".join(chain + [name])
-                self._error(f"Cycle d'héritage détecté : {cycle}.", types[name].line)
+                self._error(
+                    "Cycle d'héritage détecté : " + " -> ".join(chain + [name]) + ".",
+                    self.types[name].line,
+                )
             if marker == 2:
                 return
             state[name] = 1
-            for parent in types[name].base_types:
+            for parent in self.types[name].base_types:
                 visit(parent, chain + [name])
             state[name] = 2
-
-        for name in types:
+        for name in self.types:
             visit(name, [])
 
-    def _validate_functions(
-        self,
-        types: dict[str, TypeDeclaration],
-        functions: list[FunctionDeclaration],
-    ) -> None:
-        signatures: dict[tuple[str, tuple[str, ...]], int] = {}
-        for function in functions:
-            for parameter in function.parameters:
-                if parameter.value_type not in _BUILTIN_TYPES and parameter.value_type not in types:
+    def _validate_function_signatures(self) -> None:
+        for name, declarations in self.functions.items():
+            signatures: set[tuple[str, ...]] = set()
+            for function in declarations:
+                for parameter in function.parameters:
+                    if parameter.value_type not in _BUILTIN_TYPES and parameter.value_type not in self.types:
+                        self._error(
+                            f"Type inconnu '{parameter.value_type}' pour le paramètre "
+                            f"'{parameter.name}' de '{name}'.",
+                            function.line,
+                        )
+                if function.return_type not in _BUILTIN_TYPES and function.return_type not in self.types:
                     self._error(
-                        f"Type inconnu '{parameter.value_type}' pour le paramètre "
-                        f"'{parameter.name}' de '{function.name}'.",
+                        f"Type de retour inconnu '{function.return_type}' pour '{name}'.",
                         function.line,
                     )
-            if function.return_type not in _BUILTIN_TYPES and function.return_type not in types:
-                self._error(
-                    f"Type de retour inconnu '{function.return_type}' "
-                    f"pour '{function.name}'.",
-                    function.line,
+                signature = tuple(p.value_type for p in function.parameters)
+                if signature in signatures:
+                    self._error(
+                        f"Surcharge dupliquée pour '{name}' avec les mêmes types de paramètres.",
+                        function.line,
+                    )
+                signatures.add(signature)
+                scope = {p.name: p.value_type for p in function.parameters}
+                for parameter in function.parameters:
+                    if parameter.default_value is not None:
+                        actual = self._infer(parameter.default_value, scope, function.line)
+                        if actual is not None and not self._assignable(actual, parameter.value_type):
+                            self._error(
+                                f"Valeur par défaut incompatible pour le paramètre "
+                                f"'{parameter.name}' : '{actual}' au lieu de "
+                                f"'{parameter.value_type}'.",
+                                function.line,
+                            )
+                self._analyze_statements(
+                    function.body, scope, expected_return=function.return_type
                 )
-            parameter_types = tuple(parameter.value_type for parameter in function.parameters)
-            key = (function.name, parameter_types)
-            if key in signatures:
+
+    def _is_subtype(self, child: str, parent: str) -> bool:
+        if child == parent:
+            return True
+        pending = list(self.types.get(child, TypeDeclaration("", [], 0)).base_types)
+        seen: set[str] = set()
+        while pending:
+            current = pending.pop()
+            if current == parent:
+                return True
+            if current not in seen and current in self.types:
+                seen.add(current)
+                pending.extend(self.types[current].base_types)
+        return False
+
+    def _assignable(self, actual: str, expected: str) -> bool:
+        if actual == expected:
+            return True
+        return actual in self.types and expected in self.types and self._is_subtype(actual, expected)
+
+    def _properties_for(self, type_name: str) -> dict[str, str]:
+        result: dict[str, str] = {}
+        declaration = self.types[type_name]
+        for parent in declaration.base_types:
+            result.update(self._properties_for(parent))
+        result.update({p.name: p.value_type for p in declaration.properties})
+        return result
+
+    def _infer(self, expression: Expression, scope: dict[str, str], line: int) -> str | None:
+        if isinstance(expression, NumberLiteral):
+            return "$"
+        if isinstance(expression, TextLiteral):
+            return "@"
+        if isinstance(expression, BooleanLiteral):
+            return "Boolean"
+        if isinstance(expression, VariableReference):
+            return scope.get(expression.name)
+        if isinstance(expression, ListLiteral):
+            for item in expression.elements:
+                self._infer(item, scope, line)
+            return "List"
+        if isinstance(expression, ObjectLiteral):
+            if expression.type_name not in self.types:
+                self._error(f"Type inconnu '{expression.type_name}' dans un objet.", line)
+            expected = self._properties_for(expression.type_name)
+            supplied: set[str] = set()
+            for name, value in expression.properties:
+                if name in supplied:
+                    self._error(f"Propriété fournie deux fois : '{name}'.", line)
+                supplied.add(name)
+                if name not in expected:
+                    self._error(
+                        f"Propriété inconnue '{name}' pour le type '{expression.type_name}'.",
+                        line,
+                    )
+                actual = self._infer(value, scope, line)
+                if actual is not None and not self._assignable(actual, expected[name]):
+                    self._error(
+                        f"Type incompatible pour la propriété '{name}' : "
+                        f"'{actual}' au lieu de '{expected[name]}'.",
+                        line,
+                    )
+            missing = set(expected) - supplied
+            if missing:
                 self._error(
-                    f"Surcharge dupliquée pour '{function.name}' "
-                    f"avec les mêmes types de paramètres.",
-                    function.line,
+                    f"Propriété(s) obligatoire(s) manquante(s) pour "
+                    f"'{expression.type_name}' : {', '.join(sorted(missing))}.",
+                    line,
                 )
-            signatures[key] = function.line
+            return expression.type_name
+        if isinstance(expression, IndexExpression):
+            collection = self._infer(expression.collection, scope, line)
+            index = self._infer(expression.index, scope, line)
+            if collection is not None and collection != "List":
+                self._error("L'indexation attend une liste.", line)
+            if index is not None and index != "$":
+                self._error("L'index d'une liste doit être un nombre entier.", line)
+            return None
+        if isinstance(expression, UnaryExpression):
+            operand = self._infer(expression.operand, scope, line)
+            expected = "Boolean" if expression.operator == "not" else "$"
+            if operand is not None and operand != expected:
+                self._error(
+                    f"L'opérateur '{expression.operator}' attend "
+                    f"'{expected}', pas '{operand}'.",
+                    line,
+                )
+            return expected
+        if isinstance(expression, BinaryExpression):
+            left = self._infer(expression.left, scope, line)
+            right = self._infer(expression.right, scope, line)
+            operator = expression.operator
+            if operator in ("and", "or"):
+                for value in (left, right):
+                    if value is not None and value != "Boolean":
+                        self._error(f"L'opérateur '{operator}' attend deux booléens.", line)
+                return "Boolean"
+            if operator in ("==", "==="):
+                if operator == "===":
+                    for value in (left, right):
+                        if value is not None and value not in self.types:
+                            self._error("L'opérateur '===' attend deux objets.", line)
+                return "Boolean"
+            if operator == "+" and left == right == "@":
+                return "@"
+            for value in (left, right):
+                if value is not None and value != "$":
+                    self._error(
+                        f"L'opérateur '{operator}' attend deux nombres"
+                        + (" ou deux textes pour '+'." if operator == "+" else "."),
+                        line,
+                    )
+            return "$"
+        if isinstance(expression, CallExpression):
+            for argument in expression.arguments:
+                self._infer(argument.value, scope, line)
+            # Call resolution (including overloads and methods) is validated by
+            # the runtime until the semantic model has full call binding.
+            return None
+        return None
+
+    def _analyze_statements(
+        self, statements: list[Statement], scope: dict[str, str],
+        expected_return: str | None,
+    ) -> None:
+        for statement in statements:
+            if isinstance(statement, Assignment):
+                actual = self._infer(statement.value, scope, statement.line)
+                previous = scope.get(statement.name)
+                if previous is not None and actual is not None and not self._assignable(actual, previous):
+                    self._error(
+                        f"Type incompatible pour '{statement.name}' : "
+                        f"'{actual}' au lieu de '{previous}'.",
+                        statement.line,
+                    )
+                if actual is not None:
+                    scope[statement.name] = previous or actual
+            elif isinstance(statement, ConstantDeclaration):
+                actual = self._infer(statement.value, scope, statement.line)
+                if actual is not None:
+                    if statement.name in scope:
+                        self._error(f"Nom déjà déclaré : '{statement.name}'.", statement.line)
+                    scope[statement.name] = actual
+            elif isinstance(statement, ResultStatement):
+                actual = self._infer(statement.value, scope, statement.line)
+                if expected_return is not None and actual is not None and not self._assignable(actual, expected_return):
+                    self._error(
+                        f"Type de retour incompatible : '{actual}' au lieu de '{expected_return}'.",
+                        statement.line,
+                    )
+            elif isinstance(statement, IfStatement):
+                condition = self._infer(statement.condition, scope, statement.line)
+                if condition is not None and condition != "Boolean":
+                    self._error("La condition de 'if' doit être booléenne.", statement.line)
+                self._analyze_statements(statement.then_body, dict(scope), expected_return)
+                self._analyze_statements(statement.else_body, dict(scope), expected_return)
+            elif isinstance(statement, WhileStatement):
+                condition = self._infer(statement.condition, scope, statement.line)
+                if condition is not None and condition != "Boolean":
+                    self._error("La condition de 'while' doit être booléenne.", statement.line)
+                self._analyze_statements(statement.body, dict(scope), expected_return)
+            elif isinstance(statement, RepeatStatement):
+                count = self._infer(statement.count, scope, statement.line)
+                if count is not None and count != "$":
+                    self._error("Le nombre de répétitions doit être numérique.", statement.line)
+                self._analyze_statements(statement.body, dict(scope), expected_return)
+            elif isinstance(statement, ForEachStatement):
+                self._infer(statement.collection, scope, statement.line)
+                nested = dict(scope)
+                nested[statement.variable] = None
+                self._analyze_statements(statement.body, nested, expected_return)
+            elif isinstance(statement, AddElementStatement):
+                for value in statement.values:
+                    self._infer(value, scope, statement.line)
+            elif isinstance(statement, ObjectMutationStatement):
+                object_type = scope.get(statement.name)
+                if object_type in self.types:
+                    expected = self._properties_for(object_type)
+                    seen: set[str] = set()
+                    for name, value in statement.properties:
+                        if name in seen:
+                            self._error(f"Propriété modifiée deux fois : '{name}'.", statement.line)
+                        seen.add(name)
+                        if name not in expected:
+                            self._error(f"Propriété inconnue '{name}' pour '{object_type}'.", statement.line)
+                        actual = self._infer(value, scope, statement.line)
+                        if actual is not None and not self._assignable(actual, expected[name]):
+                            self._error(
+                                f"Type incompatible pour la propriété '{name}' : "
+                                f"'{actual}' au lieu de '{expected[name]}'.",
+                                statement.line,
+                            )
+            elif isinstance(statement, CheckStatement):
+                self._analyze_statements(statement.check_body, dict(scope), expected_return)
+                self._analyze_statements(statement.error_body, dict(scope), expected_return)
+            elif isinstance(statement, ExpressionStatement):
+                self._infer(statement.expression, scope, 1)
+            elif isinstance(statement, (BreakStatement, SkipStatement, DeleteStatement, GlobalDeclaration)):
+                continue
+            elif isinstance(statement, (FunctionDeclaration, TypeDeclaration, ExportStatement)):
+                continue
