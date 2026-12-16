@@ -55,6 +55,27 @@ d = Device {
         with self.assertRaisesRegex(RuntimeErrorNOVA, "Type incorrect"):
             self.run_source(source)
 
+    def test_const_reference_can_read_constant(self):
+        source = """const value = <$5>
+pointer = ref_const(value)
+observed = deref(pointer)"""
+        self.assertEqual(self.run_source(source)["observed"], 5)
+
+    def test_const_reference_rejects_write(self):
+        source = """value = <$5>
+pointer = ref_const(value)
+store(pointer, <$8>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "lecture seule"):
+            self.run_source(source)
+
+    def test_const_reference_can_be_passed_to_const_pointer_parameter(self):
+        source = """fn read(pointer: ConstPointer) returns $ {
+    result deref(pointer)
+}
+const value = <$12>
+observed = read(ref_const(value))"""
+        self.assertEqual(self.run_source(source)["observed"], 12)
+
     def test_reference_reads_and_writes_variable(self):
         source = """value = <$10>
 pointer = ref(value)
