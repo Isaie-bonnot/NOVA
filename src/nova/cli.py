@@ -6,14 +6,16 @@ import sys
 from .lexer import LexerError
 from .parser import ParserError
 from .runtime import Runtime, RuntimeErrorNOVA
+from .semantic import SemanticAnalyzer, SemanticError
 from .modules import ModuleLoadError, load_program
 
 
 def run_file(path: Path) -> int:
     try:
         statements = load_program(path)
+        SemanticAnalyzer().analyze(statements)
         variables = Runtime().execute(statements)
-    except (OSError, LexerError, ParserError, RuntimeErrorNOVA, ModuleLoadError) as error:
+    except (OSError, LexerError, ParserError, SemanticError, RuntimeErrorNOVA, ModuleLoadError) as error:
         print(f"NOVA error: {error}", file=sys.stderr)
         return 1
 

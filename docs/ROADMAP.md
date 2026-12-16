@@ -25,6 +25,8 @@ Construire une première implémentation dans un langage hôte adapté. Le choix
 6. Types personnalisés : objets, méthodes, héritage simple et multiple.
 
 Travaux restants dans cette phase :
+- [x] Introduire une première passe sémantique séparée pour les déclarations ;
+- [ ] Étendre l'analyse sémantique aux expressions, portées et appels ;
 - séparer progressivement l'analyse sémantique du runtime ;
 - améliorer les diagnostics (fichier, ligne, colonne et contexte) ;
 - stabiliser la grammaire avec des tests de conformité ;
