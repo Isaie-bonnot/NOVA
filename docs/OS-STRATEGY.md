@@ -206,3 +206,13 @@ Les fonctions `bit_test`, `bit_set`, `bit_clear` et `bit_toggle` permettent de l
 Le bootstrap expose `byte_swap(valeur)` pour inverser l’ordre des octets d’un entier de largeur fixe (`u16` à `u64`, `i16` à `i64`, ainsi que `u8`/`i8`, pour lesquels l’opération est sans effet). Le résultat conserve exactement le type signé ou non signé d’origine. Pour les entiers signés, les bits sont inversés sur la largeur déclarée puis réinterprétés en complément à deux.
 
 Cette primitive est indépendante de l’endianness de la machine hôte : elle effectue explicitement un échange d’octets. Elle constitue une brique pour les conversions de protocoles et formats binaires ; les fonctions de sérialisation/désérialisation en tableaux d’octets et les conventions propres à une cible native restent à implémenter.
+
+
+## Sérialisation des entiers en octets
+
+Le bootstrap expose quatre conversions explicites :
+
+- `to_le_bytes(value)` et `to_be_bytes(value)` transforment un entier de largeur fixe en liste d’octets ;
+- `from_le_bytes(bytes, <@u32>)` et `from_be_bytes(bytes, <@u32>)` reconstruisent un entier selon l’ordre des octets et le type cible demandé.
+
+La taille de la liste doit correspondre exactement à la largeur du type (par exemple quatre octets pour `u32`). Chaque élément doit être un entier compris entre 0 et 255. Les types signés utilisent une représentation en complément à deux. Ces primitives manipulent des listes NOVA dans le bootstrap interprété ; elles ne lisent pas directement la mémoire ni les périphériques et ne remplacent pas encore une couche native de sérialisation.
