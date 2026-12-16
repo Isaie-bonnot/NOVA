@@ -1601,7 +1601,7 @@ result <$305419896>
 buffer = list { <$0>, <$0>, <$0>, <$0>, <$0>, <$0> }
 written = buffer_write_int(buffer, <$1>, value_u32(), <@little>)
 little = buffer_read_int(buffer, <$1>, <@u32>, <@little>)
-buffer_write_int(buffer, <$1>, <$305419896>, <@big>)
+buffer_write_int(buffer, <$1>, value_u32(), <@big>)
 big = buffer_read_int(buffer, <$1>, <@u32>, <@big>)
 octets = buffer_read(buffer, <$1>, <$4>)"""
         result = self.run_source(source)
