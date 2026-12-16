@@ -4,7 +4,7 @@ from .parser import (
     BreakStatement, CallExpression, CheckStatement, ConstantDeclaration,
     DeleteStatement, ExportStatement, Expression, ExpressionStatement,
     ForEachStatement, FunctionDeclaration, GlobalDeclaration, IfStatement,
-    IndexExpression, ListLiteral, NumberLiteral, ObjectLiteral,
+    IndexExpression, ListLiteral, NullLiteral, NumberLiteral, ObjectLiteral,
     ObjectMutationStatement, RepeatStatement, ResultStatement, SkipStatement,
     Statement, TextLiteral, TypeDeclaration, UnaryExpression,
     VariableReference, WhileStatement,
@@ -15,7 +15,7 @@ class SemanticError(ValueError):
 
 
 _FIXED_WIDTH_INTEGER_TYPES = {f"{sign}{bits}" for sign in ("u", "i") for bits in (8, 16, 32, 64)}
-_BUILTIN_TYPES = {"$", "@", "Nothing", "Boolean"} | _FIXED_WIDTH_INTEGER_TYPES
+_BUILTIN_TYPES = {"$", "@", "Nothing", "Boolean", "Null"} | _FIXED_WIDTH_INTEGER_TYPES
 
 
 class SemanticAnalyzer:
@@ -42,6 +42,15 @@ class SemanticAnalyzer:
     def _error(message: str, line: int) -> None:
         raise SemanticError(f"{message} (ligne {line}).")
 
+    def _is_pointer_type(self, value_type: str) -> bool:
+        if not value_type.endswith("*"):
+            return False
+        base = value_type.rstrip("*")
+        return base in (_BUILTIN_TYPES - {"Nothing", "Null"}) or base in self.types
+
+    def _is_known_type(self, value_type: str) -> bool:
+        return value_type in _BUILTIN_TYPES or value_type in self.types or self._is_pointer_type(value_type)
+
     def _validate_types(self) -> None:
         for declaration in self.types.values():
             for parent in declaration.base_types:
@@ -58,7 +67,7 @@ class SemanticAnalyzer:
                         declaration.line,
                     )
                 names.add(prop.name)
-                if prop.value_type not in _BUILTIN_TYPES and prop.value_type not in self.types:
+                if not self._is_known_type(prop.value_type):
                     self._error(
                         f"Type inconnu '{prop.value_type}' pour la propriété "
                         f"'{prop.name}' de '{declaration.name}'.",
@@ -87,13 +96,13 @@ class SemanticAnalyzer:
             signatures: set[tuple[str, ...]] = set()
             for function in declarations:
                 for parameter in function.parameters:
-                    if parameter.value_type not in _BUILTIN_TYPES and parameter.value_type not in self.types:
+                    if not self._is_known_type(parameter.value_type):
                         self._error(
                             f"Type inconnu '{parameter.value_type}' pour le paramètre "
                             f"'{parameter.name}' de '{name}'.",
                             function.line,
                         )
-                if function.return_type not in _BUILTIN_TYPES and function.return_type not in self.types:
+                if not self._is_known_type(function.return_type):
                     self._error(
                         f"Type de retour inconnu '{function.return_type}' pour '{name}'.",
                         function.line,
@@ -140,6 +149,8 @@ class SemanticAnalyzer:
     def _assignable(self, actual: str, expected: str) -> bool:
         if actual == expected:
             return True
+        if actual == "Null" and self._is_pointer_type(expected):
+            return True
         if actual == "$" and expected in _FIXED_WIDTH_INTEGER_TYPES:
             return True
         return actual in self.types and expected in self.types and self._is_subtype(actual, expected)
@@ -153,6 +164,8 @@ class SemanticAnalyzer:
         return result
 
     def _infer(self, expression: Expression, scope: dict[str, str], line: int) -> str | None:
+        if isinstance(expression, NullLiteral):
+            return "Null"
         if isinstance(expression, NumberLiteral):
             return "$"
         if isinstance(expression, TextLiteral):
