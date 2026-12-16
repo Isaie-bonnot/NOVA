@@ -534,6 +534,8 @@ class Runtime:
         if isinstance(expression, CallExpression):
             if expression.name == "get":
                 return self._get_property(expression)
+            if expression.name in ("buffer_read_int", "buffer_write_int"):
+                return self._buffer_integer_builtin(expression)
             if expression.name in ("buffer_size", "buffer_read", "buffer_write", "buffer_append"):
                 return self._buffer_builtin(expression)
             if expression.name in ("to_le_bytes", "to_be_bytes", "from_le_bytes", "from_be_bytes"):
@@ -1084,6 +1086,9 @@ class Runtime:
                 return None
             return self._integer_types_by_scope.get(id(scope), {}).get(expression.name)
         if isinstance(expression, CallExpression):
+            if expression.name == "buffer_read_int" and len(expression.arguments) >= 3:
+                type_expression = expression.arguments[2].value
+                return type_expression.value if isinstance(type_expression, TextLiteral) and type_expression.value in _FIXED_WIDTH_INTEGER_BITS else None
             if expression.name in ("byte_swap", "bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right", "bit_test", "bit_set", "bit_clear", "bit_toggle", "extract_bits", "insert_bits"):
                 return self._runtime_integer_type(expression.arguments[0].value) if expression.arguments else None
             if expression.name == "deref" and expression.arguments:
@@ -1199,6 +1204,42 @@ class Runtime:
             raise RuntimeErrorNOVA("Écriture du tampon hors limites : agrandissez-le avec 'buffer_append'.")
         buffer[offset:end] = additions
         return len(additions)
+
+    def _buffer_integer_builtin(self, call: CallExpression) -> Value:
+        if len(call.arguments) != 4 or any(argument.name is not None for argument in call.arguments):
+            raise RuntimeErrorNOVA(f"'{call.name}' attend 4 arguments positionnels.")
+        buffer = self._evaluate(call.arguments[0].value)
+        offset = self._evaluate(call.arguments[1].value)
+        if not isinstance(buffer, list):
+            raise RuntimeErrorNOVA("Le premier argument doit être une liste d'octets.")
+        if any(isinstance(byte, bool) or not isinstance(byte, int) or byte < 0 or byte > 255 for byte in buffer):
+            raise RuntimeErrorNOVA("Le tampon contient une valeur qui n'est pas un octet (0 à 255).")
+        if isinstance(offset, bool) or not isinstance(offset, int) or offset < 0:
+            raise RuntimeErrorNOVA("L'offset du tampon doit être un entier positif ou nul.")
+        if call.name == "buffer_read_int":
+            type_expression = call.arguments[2].value
+            if not isinstance(type_expression, TextLiteral) or type_expression.value not in _FIXED_WIDTH_INTEGER_BITS:
+                raise RuntimeErrorNOVA("Le type cible doit être un entier fixe (u8 à u64 ou i8 à i64).")
+            type_name = type_expression.value
+            endian_expression = call.arguments[3].value
+        else:
+            value_expression = call.arguments[2].value
+            value = self._evaluate(value_expression)
+            type_name = self._runtime_integer_type(value_expression)
+            if type_name not in _FIXED_WIDTH_INTEGER_BITS or not _fits_fixed_width_integer(value, type_name):
+                raise RuntimeErrorNOVA("La valeur à écrire doit être un entier de largeur fixe.")
+            endian_expression = call.arguments[3].value
+        if not isinstance(endian_expression, TextLiteral) or endian_expression.value not in ("little", "big"):
+            raise RuntimeErrorNOVA("L'ordre des octets doit être <@little> ou <@big>.")
+        byte_count = _FIXED_WIDTH_INTEGER_BITS[type_name] // 8
+        end = offset + byte_count
+        if end > len(buffer):
+            raise RuntimeErrorNOVA("Accès entier au tampon hors limites.")
+        byteorder = endian_expression.value
+        if call.name == "buffer_read_int":
+            return int.from_bytes(bytes(buffer[offset:end]), byteorder, signed=type_name.startswith("i"))
+        buffer[offset:end] = value.to_bytes(byte_count, byteorder, signed=type_name.startswith("i"))
+        return byte_count
 
     def _normalize_fixed_width_result(self, value: int, type_name: str) -> int:
         bits = _FIXED_WIDTH_INTEGER_BITS[type_name]

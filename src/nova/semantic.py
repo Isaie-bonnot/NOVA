@@ -253,6 +253,29 @@ class SemanticAnalyzer:
         if isinstance(expression, CallExpression):
             for argument in expression.arguments:
                 self._infer(argument.value, scope, line)
+            if expression.name in ("buffer_read_int", "buffer_write_int"):
+                if len(expression.arguments) != 4 or any(argument.name is not None for argument in expression.arguments):
+                    self._error(f"'{expression.name}' attend 4 arguments positionnels.", line)
+                buffer_type = self._infer(expression.arguments[0].value, scope, line)
+                if buffer_type is not None and buffer_type != "List":
+                    self._error("Le premier argument doit être une liste d'octets.", line)
+                offset_type = self._infer(expression.arguments[1].value, scope, line)
+                if offset_type is not None and not self._is_numeric_type(offset_type):
+                    self._error("L'offset du tampon doit être un entier.", line)
+                if expression.name == "buffer_read_int":
+                    type_expression = expression.arguments[2].value
+                    if not isinstance(type_expression, TextLiteral) or type_expression.value not in _FIXED_WIDTH_INTEGER_TYPES:
+                        self._error("Le type cible doit être un entier de largeur fixe.", line)
+                    result_type = type_expression.value
+                else:
+                    value_type = self._infer(expression.arguments[2].value, scope, line)
+                    if value_type not in _FIXED_WIDTH_INTEGER_TYPES:
+                        self._error("La valeur à écrire doit être un entier de largeur fixe.", line)
+                    result_type = "$"
+                endian_expression = expression.arguments[3].value
+                if not isinstance(endian_expression, TextLiteral) or endian_expression.value not in ("little", "big"):
+                    self._error("L'ordre des octets doit être <@little> ou <@big>.", line)
+                return result_type
             if expression.name in ("buffer_size", "buffer_read", "buffer_write", "buffer_append"):
                 counts = {"buffer_size": 1, "buffer_read": 3, "buffer_write": 3, "buffer_append": 2}
                 expected_count = counts[expression.name]

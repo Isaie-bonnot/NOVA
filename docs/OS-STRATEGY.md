@@ -239,3 +239,15 @@ size = buffer_size(packet)
 ```
 
 Cette API facilite la construction et l'analyse de structures binaires, mais son stockage repose encore sur les listes de l'interpréteur Python. Elle ne représente pas une adresse mémoire native et n'autorise aucun accès matériel direct.
+
+
+## Lecture et écriture d'entiers dans un tampon
+
+Deux primitives supplémentaires évitent les conversions manuelles :
+
+- `buffer_read_int(buffer, offset, <@u32>, <@little>)` lit un entier typé à l'offset indiqué ;
+- `buffer_write_int(buffer, offset, valeur, <@big>)` écrit un entier en conservant sa largeur et son signe.
+
+Les types pris en charge sont `u8/u16/u32/u64` et `i8/i16/i32/i64`. L'ordre des octets doit être `<@little>` ou `<@big>`. Les opérations vérifient la largeur disponible et refusent les accès hors limites. L'écriture remplace uniquement les octets de la zone ciblée.
+
+Ces fonctions restent exécutées par l'interpréteur et sur des listes d'octets ; elles ne constituent pas encore des accès mémoire natifs.
