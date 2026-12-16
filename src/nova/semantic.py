@@ -32,7 +32,9 @@ class SemanticAnalyzer:
                 self.functions.setdefault(statement.declaration.name, []).append(statement.declaration)
 
         self._validate_types()
+        self._strict_variable_names = False
         self._validate_function_signatures()
+        self._strict_variable_names = True
         self._analyze_statements(statements, {}, expected_return=None)
 
     @staticmethod
@@ -152,6 +154,8 @@ class SemanticAnalyzer:
         if isinstance(expression, BooleanLiteral):
             return "Boolean"
         if isinstance(expression, VariableReference):
+            if self._strict_variable_names and expression.name not in scope:
+                self._error(f"Variable inconnue : '{expression.name}'.", line)
             return scope.get(expression.name)
         if isinstance(expression, ListLiteral):
             for item in expression.elements:
@@ -290,9 +294,13 @@ class SemanticAnalyzer:
                 nested[statement.variable] = None
                 self._analyze_statements(statement.body, nested, expected_return)
             elif isinstance(statement, AddElementStatement):
+                if self._strict_variable_names and statement.name not in scope:
+                    self._error(f"Liste inconnue : '{statement.name}'.", statement.line)
                 for value in statement.values:
                     self._infer(value, scope, statement.line)
             elif isinstance(statement, ObjectMutationStatement):
+                if self._strict_variable_names and statement.name not in scope:
+                    self._error(f"Objet inconnu : '{statement.name}'.", statement.line)
                 object_type = scope.get(statement.name)
                 if object_type in self.types:
                     expected = self._properties_for(object_type)
@@ -315,7 +323,11 @@ class SemanticAnalyzer:
                 self._analyze_statements(statement.error_body, dict(scope), expected_return)
             elif isinstance(statement, ExpressionStatement):
                 self._infer(statement.expression, scope, 1)
-            elif isinstance(statement, (BreakStatement, SkipStatement, DeleteStatement, GlobalDeclaration)):
+            elif isinstance(statement, DeleteStatement):
+                if self._strict_variable_names and statement.name not in scope:
+                    self._error(f"Variable inconnue : '{statement.name}'.", statement.line)
+                scope.pop(statement.name, None)
+            elif isinstance(statement, (BreakStatement, SkipStatement, GlobalDeclaration)):
                 continue
             elif isinstance(statement, (FunctionDeclaration, TypeDeclaration, ExportStatement)):
                 continue
