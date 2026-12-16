@@ -41,6 +41,7 @@ class TokenKind(Enum):
     GLOBAL = auto()
     DELETE = auto()
     TYPE = auto()
+    EXTENDS = auto()
     CHECK = auto()
     ERROR = auto()
     IMPORT = auto()
@@ -215,6 +216,7 @@ class Lexer:
                     "global": TokenKind.GLOBAL,
                     "delete": TokenKind.DELETE,
                     "type": TokenKind.TYPE,
+                    "extends": TokenKind.EXTENDS,
                     "extends": TokenKind.EXTENDS,
                     "check": TokenKind.CHECK,
                     "error": TokenKind.ERROR,
