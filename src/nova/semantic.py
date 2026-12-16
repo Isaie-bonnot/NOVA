@@ -285,6 +285,41 @@ class SemanticAnalyzer:
                     prefix = "ConstPointer_" if expression.name == "ref_const_as" else "Pointer_"
                     return prefix + pointee
                 return "ConstPointer" if expression.name == "ref_const" else "Pointer"
+            if expression.name == "field_ref":
+                if (
+                    len(expression.arguments) != 2
+                    or any(argument.name is not None for argument in expression.arguments)
+                    or not isinstance(expression.arguments[1].value, TextLiteral)
+                ):
+                    self._error("'field_ref' attend un pointeur et un nom de champ.", line)
+                pointer_type = self._infer(expression.arguments[0].value, scope, line)
+                if pointer_type is None or not (
+                    pointer_type.startswith("Pointer_") or pointer_type.startswith("ConstPointer_")
+                ):
+                    self._error("'field_ref' attend un pointeur typé vers une structure.", line)
+                if pointer_type.startswith("ConstPointer_"):
+                    is_readonly = True
+                    owner_type = pointer_type[len("ConstPointer_"):]
+                else:
+                    is_readonly = False
+                    owner_type = pointer_type[len("Pointer_"):]
+                if owner_type not in self.types:
+                    self._error("'field_ref' attend un pointeur vers une structure NOVA.", line)
+                field_name = expression.arguments[1].value.value
+                properties = self._properties_for(owner_type)
+                if field_name not in properties:
+                    self._error(
+                        f"Champ inconnu '{field_name}' dans la structure '{owner_type}'.",
+                        line,
+                    )
+                field_type = properties[field_name]
+                if field_type not in _FIXED_WIDTH_INTEGER_TYPES and field_type not in self.types:
+                    self._error(
+                        f"Le champ '{field_name}' n'a pas de type adressable par un pointeur typé.",
+                        line,
+                    )
+                prefix = "ConstPointer_" if is_readonly else "Pointer_"
+                return prefix + field_type
             if expression.name == "deref":
                 if len(expression.arguments) != 1 or expression.arguments[0].name is not None:
                     self._error("'deref' attend une référence.", line)
