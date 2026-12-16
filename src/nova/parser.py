@@ -10,6 +10,11 @@ class BooleanLiteral:
 
 
 @dataclass(frozen=True)
+class NullLiteral:
+    pass
+
+
+@dataclass(frozen=True)
 class NumberLiteral:
     value: int | float
 
@@ -80,7 +85,7 @@ class BinaryExpression:
     right: "Expression"
 
 
-Expression = BooleanLiteral | NumberLiteral | TextLiteral | VariableReference | ListLiteral | ObjectLiteral | IndexExpression | CallExpression | UnaryExpression | BinaryExpression
+Expression = BooleanLiteral | NullLiteral | NumberLiteral | TextLiteral | VariableReference | ListLiteral | ObjectLiteral | IndexExpression | CallExpression | UnaryExpression | BinaryExpression
 
 
 @dataclass(frozen=True)
@@ -560,20 +565,23 @@ class Parser:
         self, allow_nothing: bool = False, allow_custom: bool = False
     ) -> str:
         if self._match(TokenKind.TYPE_NUMBER):
-            return "$"
-        if self._match(TokenKind.TYPE_TEXT):
-            return "@"
-        if (
-            allow_nothing
-            and self._current().kind is TokenKind.IDENTIFIER
-            and self._current().value == "Nothing"
-        ):
+            value_type = "$"
+        elif self._match(TokenKind.TYPE_TEXT):
+            value_type = "@"
+        elif allow_nothing and self._current().kind is TokenKind.IDENTIFIER and self._current().value == "Nothing":
             self.position += 1
-            return "Nothing"
-        if allow_custom and self._current().kind is TokenKind.IDENTIFIER:
-            return self._expect(TokenKind.IDENTIFIER, "Nom de type attendu.").value
-        token = self._current()
-        raise ParserError(f"Type attendu à la ligne {token.line}, colonne {token.column}.")
+            value_type = "Nothing"
+        elif allow_custom and self._current().kind is TokenKind.IDENTIFIER:
+            value_type = self._expect(TokenKind.IDENTIFIER, "Nom de type attendu.").value
+        else:
+            token = self._current()
+            raise ParserError(f"Type attendu à la ligne {token.line}, colonne {token.column}.")
+        while self._match(TokenKind.STAR):
+            if value_type == "Nothing":
+                token = self.tokens[self.position - 1]
+                raise ParserError(f"Nothing ne peut pas être un type pointé (ligne {token.line}, colonne {token.column}).")
+            value_type += "*"
+        return value_type
 
     def _parse_result(self) -> ResultStatement:
         keyword = self._expect(TokenKind.RESULT, "Mot-clé 'result' attendu.")
@@ -736,6 +744,8 @@ class Parser:
         token = self._current()
         if token.kind is TokenKind.LIST:
             return self._parse_list_literal()
+        if self._match(TokenKind.NULL):
+            return NullLiteral()
         if token.kind is TokenKind.IDENTIFIER and token.value in ("true", "false"):
             self.position += 1
             return BooleanLiteral(token.value == "true")
