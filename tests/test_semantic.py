@@ -88,6 +88,26 @@ fn read_status(address: u64) returns u32 {
     def test_accepts_arithmetic_on_fixed_width_integers(self):
         self.analyze("fn incrementer(compteur: u64) returns u64 {\n    result compteur + <$1>\n}")
 
+    def test_memory_layout_builtins_are_statically_typed(self):
+        self.analyze("""type Header {
+    tag: u8
+    flags: u32
+}
+size = size_of(<@Header>)
+alignment = align_of(<@Header>)
+offset = offset_of(<@Header>, <@flags>)""")
+
+    def test_memory_layout_rejects_unknown_type(self):
+        with self.assertRaisesRegex(SemanticError, "Type inconnu 'Missing'"):
+            self.analyze('size = size_of(<@Missing>)')
+
+    def test_memory_layout_rejects_unknown_field(self):
+        with self.assertRaisesRegex(SemanticError, "Champ inconnu 'missing'"):
+            self.analyze("""type Header {
+    tag: u8
+}
+offset = offset_of(<@Header>, <@missing>)""")
+
     def test_rejects_duplicate_type_declarations(self):
         with self.assertRaisesRegex(SemanticError, "Type déjà déclaré"):
             self.analyze("type Profil {\n}\ntype Profil {\n}")
