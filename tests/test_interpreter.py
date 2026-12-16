@@ -1095,5 +1095,14 @@ resultat = nommer(objet)"""
             self.run_source(source)
 
 
+    def test_text_concatenation(self):
+        result = self.run_source("message = <@Nova> + <@OS>")
+        self.assertEqual(result["message"], "NovaOS")
+
+    def test_text_concatenation_rejects_mixed_types(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "deux textes"):
+            self.run_source("message = <@Nova> + <$1>")
+
+
 if __name__ == "__main__":
     unittest.main()
