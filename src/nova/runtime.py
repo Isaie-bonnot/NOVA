@@ -102,21 +102,20 @@ class Runtime:
                 declaration = statement
                 if "." in statement.name:
                     owner_type, method_name = statement.name.split(".", 1)
-                    if owner_type not in self.types or not method_name:
-                        raise RuntimeErrorNOVA(
-                            f"Méthode invalide '{statement.name}' : type propriétaire inconnu."
+                    # Qualified names without a declared type owner belong to
+                    # imported module namespaces (for example outils.calculer).
+                    if owner_type in self.types and method_name:
+                        if any(parameter.name == "self" for parameter in statement.parameters):
+                            raise RuntimeErrorNOVA(
+                                f"La méthode '{statement.name}' reçoit déjà son objet dans 'self'."
+                            )
+                        declaration = FunctionDeclaration(
+                            statement.name,
+                            [Parameter("self", owner_type), *statement.parameters],
+                            statement.return_type,
+                            statement.body,
+                            statement.line,
                         )
-                    if any(parameter.name == "self" for parameter in statement.parameters):
-                        raise RuntimeErrorNOVA(
-                            f"La méthode '{statement.name}' reçoit déjà son objet dans 'self'."
-                        )
-                    declaration = FunctionDeclaration(
-                        statement.name,
-                        [Parameter("self", owner_type), *statement.parameters],
-                        statement.return_type,
-                        statement.body,
-                        statement.line,
-                    )
                 overloads = self.functions.setdefault(declaration.name, [])
                 signature = tuple(
                     parameter.value_type for parameter in declaration.parameters
