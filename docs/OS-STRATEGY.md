@@ -26,6 +26,60 @@ Le prototype actuel est un interpréteur bootstrap exécuté par Python. Une cha
 
 Le profil système doit rendre les dépendances visibles : un service du noyau ne peut pas être utilisé avant son initialisation.
 
+## Types entiers de taille fixe (première capacité système)
+
+Le bootstrap reconnaît désormais les types entiers `u8`, `u16`, `u32`, `u64`, `i8`, `i16`, `i32` et `i64` dans les signatures de fonctions et les propriétés de types personnalisés.
+
+- `uN` représente un entier non signé sur N bits ; `iN` un entier signé en complément à deux.
+- Les appels de fonctions et les valeurs de propriétés sont contrôlés à l'exécution : une valeur hors plage est rejetée, jamais tronquée silencieusement.
+- Les expressions numériques NOVA restent de type générique `# Cible système et développement de NovaOS
+
+## Objectif
+
+NOVA doit être un langage généraliste capable, à terme, de servir au développement d'applications ordinaires et de composants bas niveau pour un système d'exploitation comme NovaOS.
+
+Le prototype actuel est un interpréteur bootstrap exécuté par Python. Une chaîne de compilation native et une cible système dédiée sont indispensables avant tout usage comme langage de noyau.
+
+## Deux environnements d'exécution
+
+### Profil application
+- Exécution sur un système existant.
+- Bibliothèque standard et services du système disponibles.
+- Accès contrôlé aux fichiers, processus, réseau, interface graphique et périphériques.
+- Gestion mémoire automatique par défaut, selon les garanties du runtime.
+- Bytecode/VM ou code natif selon la cible.
+
+### Profil système (freestanding)
+- Aucun système d'exploitation hôte requis à l'exécution.
+- Aucune dépendance implicite à Python, libc ou à une bibliothèque standard complète.
+- Point d'entrée et conventions d'appel explicitement définis par la cible.
+- Contrôle des sections mémoire, de l'alignement et des représentations binaires.
+- Accès matériel via des interfaces et primitives bas niveau clairement délimitées.
+- Possibilité d'appeler de l'assembleur et du C pour les opérations spécifiques à l'architecture.
+- Pas de ramasse-miettes, de threads ou d'allocations dynamiques supposés disponibles avant leur initialisation.
+
+Le profil système doit rendre les dépendances visibles : un service du noyau ne peut pas être utilisé avant son initialisation.
+
+ ; elles peuvent alimenter un champ entier fixe, avec validation de plage au point d'entrée.
+- Les conversions explicites, la sémantique de débordement des opérations, les pointeurs et les adresses restent à spécifier avant toute utilisation matérielle réelle.
+
+Exemple de contrat de données :
+
+```nova
+type UefiMemoryRegion {
+    physical_base: u64
+    length: u64
+    kind: u32
+    attributes: u64
+}
+
+fn frame_is_valid(address: u64) returns Boolean {
+    result address > <$0>
+}
+```
+
+Cette étape fournit des types de données de largeur connue, pas encore un accès mémoire brut ni une ABI native.
+
 ## Capacités de langage à ajouter
 1. Compilation native : génération d'un format objet et liaison avec un linker adapté.
 2. Modèle mémoire : tailles entières explicites, pointeurs/références, alignement, structures à disposition définie et opérations atomiques.
