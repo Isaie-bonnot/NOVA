@@ -1559,5 +1559,40 @@ resultat = nommer(objet)"""
             self.run_source("message = <@Nova> + <$1>")
 
 
+    def test_binary_buffer_read_write_append_and_size(self):
+        source = """buffer = list { <$1>, <$2>, <$3>, <$4> }
+initial = buffer_size(buffer)
+zone = buffer_read(buffer, <$1>, <$2>)
+ecrits = buffer_write(buffer, <$1>, list { <$9>, <$8> })
+buffer_append(buffer, list { <$5>, <$6> })
+final = buffer_size(buffer)
+octet = buffer{2}"""
+        result = self.run_source(source)
+        self.assertEqual(result["initial"], 4)
+        self.assertEqual(result["zone"], [2, 3])
+        self.assertEqual(result["ecrits"], 2)
+        self.assertEqual(result["buffer"], [1, 9, 8, 4, 5, 6])
+        self.assertEqual(result["final"], 6)
+        self.assertEqual(result["octet"], 8)
+
+    def test_binary_buffer_rejects_out_of_bounds_read_and_write(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Lecture du tampon hors limites"):
+            self.run_source("buffer = list { <$1>, <$2> }\nzone = buffer_read(buffer, <$1>, <$2>)")
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Écriture du tampon hors limites"):
+            self.run_source("buffer = list { <$1>, <$2> }\nbuffer_write(buffer, <$1>, list { <$3>, <$4> })")
+
+    def test_binary_buffer_rejects_invalid_bytes(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "octet compris entre 0 et 255"):
+            self.run_source("buffer = list { <$1> }\nbuffer_append(buffer, list { <$256> })")
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "tampon contient"):
+            self.run_source("buffer = list { <$300> }\nsize = buffer_size(buffer)")
+
+    def test_binary_buffer_rejects_invalid_offsets_and_lengths(self):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "offset du tampon"):
+            self.run_source("buffer = list { <$1> }\nzone = buffer_read(buffer, <$-1>, <$1>)")
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "longueur à lire"):
+            self.run_source("buffer = list { <$1> }\nzone = buffer_read(buffer, <$0>, <$-1>)")
+
+
 if __name__ == "__main__":
     unittest.main()
