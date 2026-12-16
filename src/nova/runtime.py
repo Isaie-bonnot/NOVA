@@ -534,7 +534,7 @@ class Runtime:
         if isinstance(expression, CallExpression):
             if expression.name == "get":
                 return self._get_property(expression)
-            if expression.name in ("bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right", "bit_test", "bit_set", "bit_clear", "bit_toggle", "extract_bits", "insert_bits"):
+            if expression.name in ("byte_swap", "bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right", "bit_test", "bit_set", "bit_clear", "bit_toggle", "extract_bits", "insert_bits"):
                 return self._bitwise_builtin(expression)
             if expression.name in ("size_of", "align_of", "offset_of", "field_size_of", "field_align_of"):
                 return self._memory_layout_builtin(expression)
@@ -1080,7 +1080,7 @@ class Runtime:
                 return None
             return self._integer_types_by_scope.get(id(scope), {}).get(expression.name)
         if isinstance(expression, CallExpression):
-            if expression.name in ("bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right", "bit_test", "bit_set", "bit_clear", "bit_toggle", "extract_bits", "insert_bits"):
+            if expression.name in ("byte_swap", "bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right", "bit_test", "bit_set", "bit_clear", "bit_toggle", "extract_bits", "insert_bits"):
                 return self._runtime_integer_type(expression.arguments[0].value) if expression.arguments else None
             if expression.name == "deref" and expression.arguments:
                 pointer = self._evaluate(expression.arguments[0].value)
@@ -1109,6 +1109,7 @@ class Runtime:
 
     def _bitwise_builtin(self, call: CallExpression) -> Value:
         counts = {
+            "byte_swap": 1,
             "bit_not": 1,
             "bit_and": 2, "bit_or": 2, "bit_xor": 2,
             "shift_left": 2, "shift_right": 2,
@@ -1140,6 +1141,12 @@ class Runtime:
                     f"{label} doit être compris entre 0 et {bits - 1} pour '{type_name}'."
                 )
             return value
+
+        if call.name == "byte_swap":
+            byte_count = bits // 8
+            raw = left & full_mask
+            swapped = int.from_bytes(raw.to_bytes(byte_count, "little"), "big")
+            return self._normalize_fixed_width_result(swapped, type_name)
 
         if call.name == "bit_not":
             return self._normalize_fixed_width_result(~left, type_name)
