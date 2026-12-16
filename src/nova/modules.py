@@ -23,30 +23,6 @@ def _parse_file(path: Path) -> list[Statement]:
     return Parser(Lexer(source).tokenize()).parse()
 
 
-def _qualify_calls(value, names: set[str], imports: dict[str, str]):
-    """Rewrite calls so module functions use their fully-qualified runtime names."""
-    if isinstance(value, list):
-        return [_qualify_calls(item, names, imports) for item in value]
-    if isinstance(value, tuple):
-        return tuple(_qualify_calls(item, names, imports) for item in value)
-    if is_dataclass(value):
-        updates = {
-            field.name: _qualify_calls(getattr(value, field.name), names, imports)
-            for field in fields(value)
-        }
-        if isinstance(value, CallExpression):
-            call_name = value.name
-            for alias, namespace in imports.items():
-                if call_name == alias or call_name.startswith(alias + "."):
-                    updates["name"] = namespace + call_name[len(alias):]
-                    break
-            else:
-                if call_name in names:
-                    updates["name"] = f"{_qualify_calls.namespace}.{call_name}"
-        return replace(value, **updates)
-    return value
-
-
 def _qualify_function(
     function: FunctionDeclaration,
     namespace: str,
