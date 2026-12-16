@@ -476,6 +476,18 @@ class Parser:
     def _parse_function(self) -> FunctionDeclaration:
         keyword = self._expect(TokenKind.FN, "Mot-clé 'fn' attendu.")
         name = self._expect(TokenKind.IDENTIFIER, "Nom de fonction attendu.")
+        function_name = name.value
+        if self._match(TokenKind.DOT):
+            owner_method = self._expect(
+                TokenKind.IDENTIFIER, "Nom de méthode attendu après le point."
+            )
+            function_name += "." + owner_method.value
+            if self._current().kind is TokenKind.DOT:
+                token = self._current()
+                raise ParserError(
+                    f"Une méthode doit utiliser la forme Type.methode "
+                    f"(ligne {token.line}, colonne {token.column})."
+                )
         self._expect(TokenKind.LEFT_PAREN, "Parenthèse ouvrante attendue après le nom.")
         parameters: list[Parameter] = []
 
@@ -503,7 +515,7 @@ class Parser:
         self._expect(TokenKind.RETURNS, "Mot-clé 'returns' attendu après les paramètres.")
         return_type = self._parse_type(allow_nothing=True, allow_custom=True)
         body = self._parse_block("après la signature de fonction")
-        return FunctionDeclaration(name.value, parameters, return_type, body, keyword.line)
+        return FunctionDeclaration(function_name, parameters, return_type, body, keyword.line)
 
     def _parse_call_arguments(self) -> list[CallArgument]:
         arguments: list[CallArgument] = []
