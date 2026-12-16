@@ -82,29 +82,29 @@ fn afficher(texte: @) returns @ {
 
     def test_rejects_non_boolean_if_condition(self):
         with self.assertRaisesRegex(SemanticError, "condition de 'if'"):
-            self.analyze("if <$1> {\\n    valeur = <$2>\\n}")
+            self.analyze("if <$1> {\n    valeur = <$2>\n}")
 
     def test_rejects_incompatible_function_return_literal(self):
-        source = "fn calculer() returns $ {\\n    result <@pas un nombre>\\n}"
+        source = "fn calculer() returns $ {\n    result <@pas un nombre>\n}"
         with self.assertRaisesRegex(SemanticError, "Type de retour incompatible"):
             self.analyze(source)
 
     def test_rejects_object_with_unknown_property(self):
-        source = "type Profil {\\n    age: $\\n}\\np = Profil {\\n    nom = <@Ada>\\n    age = <$14>\\n}"
+        source = "type Profil {\n    age: $\n}\np = Profil {\n    nom = <@Ada>\n    age = <$14>\n}"
         with self.assertRaisesRegex(SemanticError, "Propriété inconnue 'nom'"):
             self.analyze(source)
 
     def test_rejects_object_property_type_mismatch(self):
-        source = "type Profil {\\n    age: $\\n}\\np = Profil {\\n    age = <@quatorze>\\n}"
+        source = "type Profil {\n    age: $\n}\np = Profil {\n    age = <@quatorze>\n}"
         with self.assertRaisesRegex(SemanticError, "Type incompatible pour la propriété 'age'"):
             self.analyze(source)
 
     def test_rejects_assignment_type_change(self):
         with self.assertRaisesRegex(SemanticError, "Type incompatible pour 'valeur'"):
-            self.analyze("valeur = <$1>\\nvaleur = <@texte>")
+            self.analyze("valeur = <$1>\nvaleur = <@texte>")
 
     def test_accepts_child_object_where_parent_type_is_expected(self):
-        self.analyze("type Animal {\\n    nom: @\\n}\\ntype Chien extends Animal {\\n    race: @\\n}\\nfn traiter(animal: Animal) returns Animal {\\n    result animal\\n}")
+        self.analyze("type Animal {\n    nom: @\n}\ntype Chien extends Animal {\n    race: @\n}\nfn traiter(animal: Animal) returns Animal {\n    result animal\n}")
 
 
 if __name__ == "__main__":
