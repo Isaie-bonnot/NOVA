@@ -35,6 +35,7 @@ Travaux restants dans cette phase :
 - [x] Référencer les champs entiers et les structures imbriquées via des pointeurs symboliques ;
 - [x] Ajouter les opérations binaires sur entiers de largeur fixe pour les masques et drapeaux ;
 - [x] Ajouter des helpers de lecture, modification, extraction et insertion de champs de bits ;
+- [x] Ajouter une primitive `byte_swap` pour inverser l’ordre des octets des entiers de largeur fixe ;
 - [ ] Définir les pointeurs natifs, l’arithmétique, les durées de vie et les blocs unsafe ;
 - [ ] Étendre l'analyse sémantique aux expressions, portées et appels ;
 - séparer progressivement l'analyse sémantique du runtime ;
