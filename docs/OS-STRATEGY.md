@@ -177,3 +177,7 @@ Elles renvoient respectivement la taille et l'alignement du champ, y compris lor
 ## Références en lecture seule
 
 Le bootstrap expose `ref_const(variable)` pour créer une référence qui ne permet que la lecture. Son type statique est `ConstPointer`, accepté par `deref` et les paramètres de fonction déclarés `ConstPointer`. `store` exige un `Pointer` modifiable et refuse les références en lecture seule à l'exécution. Une constante peut ainsi être référencée en lecture seule, sans ouvrir de chemin de modification indirecte. Ces références restent symboliques et limitées à la durée de vie de leur portée : elles ne sont pas des adresses natives.
+
+## Pointeurs typés symboliques
+
+Le bootstrap ajoute `ref_as(variable, <@u32>)` et `ref_const_as(variable, <@u32>)` pour associer explicitement une référence à un entier de largeur fixe. Les types de paramètres correspondants sont `Pointer_u32` et `ConstPointer_u32` (même convention pour `u8`, `u16`, `u64`, `i8`, `i16`, `i32`, `i64`). `deref` conserve le type pointé et `store` vérifie les bornes du type avant l'écriture. Ces pointeurs restent des références symboliques à des variables, pas des adresses natives.
