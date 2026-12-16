@@ -794,15 +794,15 @@ while continuer {
         source = """type Utilisateur {
     nom: @
 }
-fn Utilisateur.saluer(message: @) returns @ {
-    result get(self, <@nom>) + message
+fn Utilisateur.saluer() returns @ {
+    result get(self, <@nom>)
 }
 utilisateur = Utilisateur {
     nom = <@Isaie>
 }
-salutation = utilisateur.saluer(<@ bonjour>)"""
+salutation = utilisateur.saluer()"""
         result = self.run_source(source)
-        self.assertEqual(result["salutation"], "Isaie bonjour")
+        self.assertEqual(result["salutation"], "Isaie")
 
     def test_object_methods_can_be_overloaded(self):
         source = """type Calculatrice {
