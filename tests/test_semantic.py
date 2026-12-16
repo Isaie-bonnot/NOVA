@@ -129,6 +129,21 @@ autre = Autre {
 }
 store(pointer, autre)""")
 
+    def test_fixed_width_bitwise_operations_are_statically_typed(self):
+        self.analyze("""fn combine(flags: u32, mask: u32) returns u32 {
+    result bit_or(bit_and(flags, mask), bit_not(mask))
+}""")
+
+    def test_bitwise_operations_reject_generic_numbers(self):
+        with self.assertRaisesRegex(SemanticError, "entier de largeur fixe"):
+            self.analyze("resultat = bit_not(<$3>)")
+
+    def test_bitwise_operations_reject_mixed_widths(self):
+        with self.assertRaisesRegex(SemanticError, "doivent utiliser le type 'u32'"):
+            self.analyze("""fn combine(a: u32, b: u16) returns u32 {
+    result bit_and(a, b)
+}""")
+
     def test_field_pointer_infers_field_type(self):
         self.analyze("""type Registre {
     code: u32
