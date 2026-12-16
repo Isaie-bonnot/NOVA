@@ -56,7 +56,65 @@ Les retours à la ligne séparent les instructions. Les points-virgules ne sont 
 
 ### Valeurs
 
-Les chaînes utilisent le préfixe `@` et les nombres le préfixe `$`, à l'intérieur de chevrons :
+Les chaînes utilisent le préfixe `@` et les nombres le préfixe `# Spécification de NOVA — brouillon
+
+> Version de travail. Ce document rassemble les décisions déjà prises pendant la conception. Il ne constitue pas encore une spécification complète : certains points sont volontairement marqués « à définir ».
+
+## 1. Identité et objectifs
+
+NOVA est un langage généraliste, à typage fort, avec un modèle d'exécution hybride. Il vise plusieurs plateformes et plusieurs domaines : web, applications, systèmes, jeux et bibliothèques.
+
+Objectifs techniques retenus :
+- interprétation pendant le développement et compilation pour les performances ;
+- sorties natives et bytecode exécuté par une machine virtuelle ;
+- gestion mémoire automatique par défaut, avec contrôle manuel possible ;
+- multithreading et programmation asynchrone ;
+- gestionnaire officiel de paquets ;
+- tests, couverture de code, débogueur et diagnostics détaillés ;
+- auto-hébergement du compilateur à terme.
+
+## 2. Fichiers et formats
+
+- Un fichier principal déclare son format.
+- Un projet peut avoir plusieurs points d'entrée principaux, par exemple pour des cibles différentes.
+- Un fichier secondaire peut hériter du format de son fichier principal.
+- Les blocs utilisent les accolades `{}`.
+- Les formats prédéfinis et les formats personnalisés sont prévus. La liste définitive des formats reste à confirmer.
+
+Exemple conceptuel, non définitif :
+
+```nova
+format = <web>
+```
+
+## 3. Syntaxe générale
+
+### Commentaires
+
+Commentaire sur une ligne :
+
+```nova
+# commentaire #
+```
+
+Commentaire multiligne :
+
+```nova
+#! commentaire
+   sur plusieurs lignes !#
+```
+
+### Sensibilité à la casse
+
+Les identifiants sont sensibles à la casse : `nom`, `Nom` et `NOM` sont différents.
+
+### Séparation des instructions
+
+Les retours à la ligne séparent les instructions. Les points-virgules ne sont pas requis.
+
+### Valeurs
+
+, à l'intérieur de chevrons. L'opérateur `+` concatène deux textes ou additionne deux nombres ; le mélange des deux types est refusé :
 
 ```nova
 nom = <@Isaïe>
