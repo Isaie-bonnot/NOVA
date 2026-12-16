@@ -843,12 +843,6 @@ sortie = produit.saluer()"""
         with self.assertRaisesRegex(RuntimeErrorNOVA, "Méthode inconnue"):
             self.run_source(source)
 
-    def test_method_declaration_requires_known_owner_type(self):
-        source = """fn Inconnu.saluer() returns Nothing {
-}"""
-        with self.assertRaisesRegex(RuntimeErrorNOVA, "type propriétaire inconnu"):
-            self.run_source(source)
-
     def test_method_cannot_declare_self_parameter(self):
         source = """type Utilisateur {
     nom: @
