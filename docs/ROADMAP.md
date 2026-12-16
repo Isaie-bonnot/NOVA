@@ -27,6 +27,7 @@ Construire une première implémentation dans un langage hôte adapté. Le choix
 Travaux restants dans cette phase :
 - [x] Introduire une première passe sémantique séparée pour les déclarations ;
 - [x] Ajouter les types entiers fixes `u8` à `u64` et `i8` à `i64` avec contrôle de plage ;
+- [x] Calculer la taille, l’alignement et les offsets des structures à champs de largeur définie ;
 - [ ] Étendre l'analyse sémantique aux expressions, portées et appels ;
 - séparer progressivement l'analyse sémantique du runtime ;
 - améliorer les diagnostics (fichier, ligne, colonne et contexte) ;
