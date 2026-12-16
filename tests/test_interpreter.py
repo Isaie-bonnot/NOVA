@@ -55,6 +55,23 @@ d = Device {
         with self.assertRaisesRegex(RuntimeErrorNOVA, "Type incorrect"):
             self.run_source(source)
 
+    def test_typed_pointer_reads_and_writes_fixed_width_value(self):
+        source = """value = <$10>
+pointer = ref_as(value, <@u8>)
+before = deref(pointer)
+store(pointer, <$200>)
+after = deref(pointer)"""
+        result = self.run_source(source)
+        self.assertEqual(result["before"], 10)
+        self.assertEqual(result["after"], 200)
+
+    def test_typed_pointer_rejects_out_of_range_write(self):
+        source = """value = <$10>
+pointer = ref_as(value, <@u8>)
+store(pointer, <$300>)"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "type pointé"):
+            self.run_source(source)
+
     def test_const_reference_can_read_constant(self):
         source = """const value = <$5>
 pointer = ref_const(value)
