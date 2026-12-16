@@ -24,6 +24,7 @@ class TokenKind(Enum):
     AND = auto()
     OR = auto()
     NOT = auto()
+    NULL = auto()
     IF = auto()
     ELSE = auto()
     TIMES = auto()
@@ -199,6 +200,7 @@ class Lexer:
                     "and": TokenKind.AND,
                     "or": TokenKind.OR,
                     "not": TokenKind.NOT,
+                    "null": TokenKind.NULL,
                     "if": TokenKind.IF,
                     "else": TokenKind.ELSE,
                     "times": TokenKind.TIMES,
