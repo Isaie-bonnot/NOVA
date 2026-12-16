@@ -116,6 +116,21 @@ size = size_of(<@Header>)
 alignment = align_of(<@Header>)
 offset = offset_of(<@Header>, <@flags>)""")
 
+    def test_field_layout_builtins_are_statically_typed(self):
+        self.analyze("""type Header {
+    tag: u8
+    flags: u32
+}
+field_size = field_size_of(<@Header>, <@flags>)
+field_alignment = field_align_of(<@Header>, <@flags>)""")
+
+    def test_field_layout_builtins_reject_unknown_field(self):
+        with self.assertRaisesRegex(SemanticError, "Champ inconnu 'missing'"):
+            self.analyze("""type Header {
+    tag: u8
+}
+size = field_size_of(<@Header>, <@missing>)""")
+
     def test_memory_layout_rejects_unknown_type(self):
         with self.assertRaisesRegex(SemanticError, "Type inconnu 'Missing'"):
             self.analyze('size = size_of(<@Missing>)')
