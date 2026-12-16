@@ -4,7 +4,7 @@
 
 L'objectif est de créer un langage cohérent, polyvalent et multiplateforme, utilisable pour développer des applications, des logiciels, des jeux, des outils système et des projets web.
 
-> Le langage et son compilateur sont encore en phase de conception. Les documents de ce dépôt distinguent les décisions déjà prises des points qui restent à définir.
+> NOVA dispose maintenant d'un interpréteur bootstrap exécutable en Python. Le compilateur natif, le bytecode et la machine virtuelle restent des étapes futures. Les documents distinguent les fonctionnalités déjà implémentées des objectifs à venir.
 
 ## Objectifs du projet
 
@@ -18,16 +18,30 @@ L'objectif est de créer un langage cohérent, polyvalent et multiplateforme, ut
 
 ## État actuel
 
-- [x] Définition initiale de nombreuses règles du langage.
-- [ ] Finalisation de la spécification.
-- [ ] Grammaire formelle et exemples de référence.
-- [ ] Architecture du compilateur bootstrap.
-- [ ] Lexer et parser.
-- [ ] AST et analyse sémantique.
-- [ ] Interpréteur de référence.
-- [ ] Compilation native et bytecode/VM.
-- [ ] Tests et documentation utilisateur.
+- [x] Conception initiale et décisions de syntaxe.
+- [x] Lexer, parser et AST du bootstrap.
+- [x] Interpréteur avec variables, fonctions, surcharges, listes, boucles et gestion d'erreurs.
+- [x] Types personnalisés, objets, méthodes et héritage multiple.
+- [x] Imports locaux, imports imbriqués et exports de fonctions.
+- [x] Tests automatisés exécutés par GitHub Actions.
+- [ ] Finalisation de la spécification et grammaire formelle.
+- [ ] Analyse sémantique séparée et diagnostics enrichis.
+- [ ] Bytecode et machine virtuelle.
+- [ ] Compilation native.
+- [ ] Bibliothèque standard et gestionnaire de paquets.
+- [ ] NovaCode et outils développeur.
 - [ ] Auto-hébergement du compilateur.
+
+## Exécuter le prototype
+
+Avec Python 3.10 ou plus récent :
+
+```bash
+python -m pip install -e .
+nova examples/inheritance.nova
+```
+
+Le prototype est un interpréteur de référence : il ne produit pas encore de binaire natif.
 
 ## Documentation
 

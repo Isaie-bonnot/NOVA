@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 from nova.lexer import Lexer, LexerError
 from nova.parser import Parser, ParserError
@@ -1023,6 +1024,15 @@ objet = Enfant {
 resultat = objet.lire()"""
         result = self.run_source(source)
         self.assertEqual(result["resultat"], "enfant")
+
+    def test_inheritance_example_runs(self):
+        example_path = (
+            Path(__file__).resolve().parents[1] / "examples" / "inheritance.nova"
+        )
+        source = example_path.read_text(encoding="utf-8")
+        result = self.run_source(source)
+        self.assertEqual(result["identifiant"], 42)
+        self.assertEqual(result["role"], "administrateur")
 
 
 if __name__ == "__main__":

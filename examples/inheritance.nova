@@ -1,0 +1,32 @@
+# Exemple de méthodes et d'héritage multiple #
+
+type Identifiable {
+    id: $
+}
+
+type Contactable {
+    email: @
+}
+
+type Utilisateur extends Identifiable, Contactable {
+    nom: @
+    role: @
+}
+
+fn Identifiable.identifier() returns $ {
+    result get(self, <@id>)
+}
+
+fn Utilisateur.est_administrateur() returns @ {
+    result get(self, <@role>)
+}
+
+utilisateur = Utilisateur {
+    id = <$42>
+    email = <@isaie@example.test>
+    nom = <@Isaie>
+    role = <@administrateur>
+}
+
+identifiant = utilisateur.identifier()
+role = utilisateur.est_administrateur()
