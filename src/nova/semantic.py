@@ -253,6 +253,33 @@ class SemanticAnalyzer:
         if isinstance(expression, CallExpression):
             for argument in expression.arguments:
                 self._infer(argument.value, scope, line)
+            if expression.name in ("to_le_bytes", "to_be_bytes", "from_le_bytes", "from_be_bytes"):
+                expected_count = 1 if expression.name in ("to_le_bytes", "to_be_bytes") else 2
+                if len(expression.arguments) != expected_count or any(
+                    argument.name is not None for argument in expression.arguments
+                ):
+                    self._error(
+                        f"'{expression.name}' attend {expected_count} argument(s) positionnel(s).",
+                        line,
+                    )
+                if expression.name in ("to_le_bytes", "to_be_bytes"):
+                    source_type = self._infer(expression.arguments[0].value, scope, line)
+                    if source_type not in _FIXED_WIDTH_INTEGER_TYPES:
+                        self._error(f"'{expression.name}' exige un entier de largeur fixe.", line)
+                    return "List"
+                list_type = self._infer(expression.arguments[0].value, scope, line)
+                type_expression = expression.arguments[1].value
+                if list_type is not None and list_type != "List":
+                    self._error(
+                        f"Le premier argument de '{expression.name}' doit être une liste d'octets.",
+                        line,
+                    )
+                if not isinstance(type_expression, TextLiteral) or type_expression.value not in _FIXED_WIDTH_INTEGER_TYPES:
+                    self._error(
+                        f"Le type cible de '{expression.name}' doit être un entier de largeur fixe.",
+                        line,
+                    )
+                return type_expression.value
             if expression.name in ("byte_swap", "bit_and", "bit_or", "bit_xor", "bit_not", "shift_left", "shift_right", "bit_test", "bit_set", "bit_clear", "bit_toggle", "extract_bits", "insert_bits"):
                 counts = {
                     "byte_swap": 1,
