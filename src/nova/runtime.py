@@ -50,6 +50,7 @@ class ReferenceValue:
     scope: dict[str, "Value"]
     name: str
     readonly: bool = False
+    pointee_type: str | None = None
 
 
 Value = str | int | float | bool | list["Value"] | ObjectValue | ReferenceValue | None
@@ -440,7 +441,9 @@ class Runtime:
                 if statement.name in constant_names:
                     raise RuntimeErrorNOVA(f"Impossible de modifier la constante '{statement.name}'.")
                 previous = target[statement.name]
-                if type(previous) is not type(value):
+                if reference.pointee_type is not None and not _fits_fixed_width_integer(value, reference.pointee_type):
+            raise RuntimeErrorNOVA("La valeur écrite dépasse les limites du type pointé.")
+        if type(previous) is not type(value):
                     raise RuntimeErrorNOVA(
                         f"Le type de '{statement.name}' ne peut pas changer "
                         f"(ligne {statement.line})."
@@ -526,7 +529,7 @@ class Runtime:
                 return self._get_property(expression)
             if expression.name in ("size_of", "align_of", "offset_of", "field_size_of", "field_align_of"):
                 return self._memory_layout_builtin(expression)
-            if expression.name in ("ref", "ref_const", "deref", "store"):
+            if expression.name in ("ref", "ref_const", "ref_as", "ref_const_as", "deref", "store"):
                 return self._pointer_builtin(expression)
             return self._call_function(expression)
         if isinstance(expression, UnaryExpression):
@@ -599,7 +602,7 @@ class Runtime:
         raise RuntimeErrorNOVA("Expression inconnue dans le moteur NOVA.")
 
     def _pointer_builtin(self, call: CallExpression) -> Value:
-        expected = 2 if call.name == "store" else 1
+        expected = 2 if call.name in ("store", "ref_as", "ref_const_as") else 1
         if len(call.arguments) != expected or any(
             argument.name is not None for argument in call.arguments
         ):
@@ -607,7 +610,7 @@ class Runtime:
                 f"'{call.name}' attend {expected} argument(s) positionnel(s)."
             )
 
-        if call.name in ("ref", "ref_const"):
+        if call.name in ("ref", "ref_const", "ref_as", "ref_const_as"):
             target = call.arguments[0].value
             if not isinstance(target, VariableReference):
                 raise RuntimeErrorNOVA(
@@ -618,12 +621,20 @@ class Runtime:
                 raise RuntimeErrorNOVA(
                     f"Variable inconnue pour créer une référence : '{target.name}'."
                 )
+            is_const_call = call.name in ("ref_const", "ref_const_as")
+            is_typed_call = call.name in ("ref_as", "ref_const_as")
+            pointee_type = None
+            if is_typed_call:
+                type_expression = call.arguments[1].value
+                if not isinstance(type_expression, TextLiteral):
+                    raise RuntimeErrorNOVA("Le type pointé doit être fourni sous forme de texte.")
+                pointee_type = type_expression.value
+                if pointee_type not in _FIXED_WIDTH_INTEGER_BITS or not _fits_fixed_width_integer(scope[target.name], pointee_type):
+                    raise RuntimeErrorNOVA("La variable ne correspond pas au type entier pointé demandé.")
             is_constant = target.name in self._constant_names_for_scope(scope)
-            if is_constant and call.name == "ref":
-                raise RuntimeErrorNOVA(
-                    f"Impossible de créer une référence modifiable vers la constante '{target.name}'."
-                )
-            return ReferenceValue(scope, target.name, readonly=(call.name == "ref_const" or is_constant))
+            if is_constant and not is_const_call:
+                raise RuntimeErrorNOVA("Impossible de créer une référence modifiable vers une constante.")
+            return ReferenceValue(scope, target.name, readonly=(is_const_call or is_constant), pointee_type=pointee_type)
 
         reference = self._evaluate(call.arguments[0].value)
         if not isinstance(reference, ReferenceValue):
@@ -1039,6 +1050,10 @@ class Runtime:
             return isinstance(value, ReferenceValue) and not value.readonly
         if expected == "ConstPointer":
             return isinstance(value, ReferenceValue)
+        if expected.startswith("Pointer_"):
+            return isinstance(value, ReferenceValue) and not value.readonly and value.pointee_type == expected[8:]
+        if expected.startswith("ConstPointer_"):
+            return isinstance(value, ReferenceValue) and value.pointee_type == expected[13:]
         if expected in self.types:
             return (
                 isinstance(value, ObjectValue)
@@ -1057,6 +1072,10 @@ class Runtime:
             valid = isinstance(value, ReferenceValue) and not value.readonly
         elif expected == "ConstPointer":
             valid = isinstance(value, ReferenceValue)
+        elif expected.startswith("Pointer_"):
+            valid = isinstance(value, ReferenceValue) and not value.readonly and value.pointee_type == expected[8:]
+        elif expected.startswith("ConstPointer_"):
+            valid = isinstance(value, ReferenceValue) and value.pointee_type == expected[13:]
         elif expected in self.types:
             valid = (
                 isinstance(value, ObjectValue)
