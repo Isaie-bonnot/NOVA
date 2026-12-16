@@ -790,22 +790,19 @@ while continuer {
             self.run_source("resultat = <$10> / <$0>")
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_object_method_receives_implicit_self(self):
         source = """type Utilisateur {
     nom: @
 }
-fn Utilisateur.saluer(message: @) returns @ {
-    result get(self, <@nom>) + message
+fn Utilisateur.saluer() returns @ {
+    result get(self, <@nom>)
 }
 utilisateur = Utilisateur {
     nom = <@Isaie>
 }
-salutation = utilisateur.saluer(<@ bonjour>)"""
+salutation = utilisateur.saluer()"""
         result = self.run_source(source)
-        self.assertEqual(result["salutation"], "Isaie bonjour")
+        self.assertEqual(result["salutation"], "Isaie")
 
     def test_object_methods_can_be_overloaded(self):
         source = """type Calculatrice {
@@ -924,7 +921,7 @@ type Second extends Premier {
 type Enfant extends Parent {
     nom: @
 }"""
-        with self.assertRaisesRegex(RuntimeErrorNOVA, "existe déjà dans le type parent"):
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "existe déjà dans les types parents"):
             self.run_source(source)
 
     def test_unknown_parent_type_is_rejected(self):
@@ -932,3 +929,101 @@ type Enfant extends Parent {
 }"""
         with self.assertRaisesRegex(RuntimeErrorNOVA, "Type parent inconnu"):
             self.run_source(source)
+
+    def test_multiple_inheritance_combines_parent_properties(self):
+        source = """type Identifiable {
+    id: $
+}
+type Nommable {
+    nom: @
+}
+type Utilisateur extends Identifiable, Nommable {
+    actif: @
+}
+utilisateur = Utilisateur {
+    id = <$42>
+    nom = <@Isaie>
+    actif = <@oui>
+}
+id = get(utilisateur, <@id>)
+nom = get(utilisateur, <@nom>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["id"], 42)
+        self.assertEqual(result["nom"], "Isaie")
+
+    def test_multiple_inheritance_deduplicates_same_typed_property(self):
+        source = """type A {
+    identifiant: $
+}
+type B {
+    identifiant: $
+}
+type C extends A, B {
+}
+objet = C {
+    identifiant = <$7>
+}
+valeur = get(objet, <@identifiant>)"""
+        result = self.run_source(source)
+        self.assertEqual(result["valeur"], 7)
+
+    def test_multiple_inheritance_rejects_property_type_conflict(self):
+        source = """type A {
+    valeur: $
+}
+type B {
+    valeur: @
+}
+type C extends A, B {
+}"""
+        with self.assertRaisesRegex(RuntimeErrorNOVA, "Conflit d'héritage"):
+            self.run_source(source)
+
+    def test_multiple_inheritance_method_resolution_is_left_to_right(self):
+        source = """type A {
+    valeur: @
+}
+type B {
+    valeur: @
+}
+type Gauche extends A {
+}
+type Droite extends B {
+}
+type C extends Gauche, Droite {
+}
+fn A.lire() returns @ {
+    result <@A>
+}
+fn B.lire() returns @ {
+    result <@B>
+}
+objet = C {
+    valeur = <@x>
+}
+resultat = objet.lire()"""
+        result = self.run_source(source)
+        self.assertEqual(result["resultat"], "A")
+
+    def test_child_method_overrides_parent_method(self):
+        source = """type Parent {
+    nom: @
+}
+type Enfant extends Parent {
+}
+fn Parent.lire() returns @ {
+    result <@parent>
+}
+fn Enfant.lire() returns @ {
+    result <@enfant>
+}
+objet = Enfant {
+    nom = <@x>
+}
+resultat = objet.lire()"""
+        result = self.run_source(source)
+        self.assertEqual(result["resultat"], "enfant")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,5 +1,5 @@
 """Parser for NOVA statements and expressions."""
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .lexer import Token, TokenKind
 
@@ -52,7 +52,7 @@ class TypeDeclaration:
     name: str
     properties: list[PropertyDeclaration]
     line: int
-    base_type: str | None = None
+    base_types: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -431,11 +431,17 @@ class Parser:
     def _parse_type_declaration(self) -> TypeDeclaration:
         keyword = self._expect(TokenKind.TYPE, "Mot-clé 'type' attendu.")
         name = self._expect(TokenKind.IDENTIFIER, "Nom de type attendu.")
-        base_type = None
+        base_types: list[str] = []
         if self._match(TokenKind.EXTENDS):
-            base_type = self._expect(
-                TokenKind.IDENTIFIER, "Nom du type parent attendu après 'extends'."
-            ).value
+            while True:
+                parent = self._expect(
+                    TokenKind.IDENTIFIER, "Nom du type parent attendu après 'extends'."
+                ).value
+                if parent in base_types:
+                    raise ParserError(f"Type parent déclaré deux fois : '{parent}'.")
+                base_types.append(parent)
+                if not self._match(TokenKind.COMMA):
+                    break
         self._expect(TokenKind.LEFT_BRACE, "Accolade ouvrante attendue après le nom du type.")
         self._skip_newlines()
         properties: list[PropertyDeclaration] = []
@@ -456,7 +462,7 @@ class Parser:
                 )
 
         self._expect(TokenKind.RIGHT_BRACE, "Accolade fermante attendue après les propriétés.")
-        return TypeDeclaration(name.value, properties, keyword.line, base_type)
+        return TypeDeclaration(name.value, properties, keyword.line, base_types)
 
     def _parse_object_mutation(self) -> ObjectMutationStatement:
         name = self._expect(TokenKind.IDENTIFIER, "Nom d'objet attendu.")
