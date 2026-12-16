@@ -546,13 +546,20 @@ class Runtime:
 
             right = self._evaluate(expression.right)
             if (
+                expression.operator == "+"
+                and isinstance(left, str)
+                and isinstance(right, str)
+            ):
+                return left + right
+            if (
                 isinstance(left, bool)
                 or isinstance(right, bool)
                 or not isinstance(left, (int, float))
                 or not isinstance(right, (int, float))
             ):
                 raise RuntimeErrorNOVA(
-                    f"L'opérateur '{expression.operator}' attend deux nombres."
+                    f"L'opérateur '{expression.operator}' attend deux nombres "
+                    "ou, pour '+', deux textes."
                 )
             if expression.operator == "+":
                 return left + right
